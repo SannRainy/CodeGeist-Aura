@@ -1,183 +1,492 @@
-# TeamBalance — Arsitektur Teknis
+﻿# Codegeist-Aura — System Architecture
 
-## 1. Gambaran Arsitektur
+## 1. Scope
 
-TeamBalance adalah **satu aplikasi Forge** dengan dua tingkat:
+Codegeist-Aura is a Jira Cloud application built on Atlassian Forge. Its purpose is to provide engineering team leads with workload information derived from Jira project and sprint data.
 
-- **Frontend Custom UI** — aplikasi single-page React + TypeScript yang dibangun dengan Vite, di-hosting oleh Forge di dalam iframe, ditampilkan sebagai **halaman global Jira** (modul `jira:globalPage`) sehingga muncul di navigasi atas Jira untuk semua proyek.
-- **Backend Forge** — fungsi resolver (`@forge/resolver`) yang memanggil Jira REST dan Agile API di sisi server serta menyimpan pengaturan di **Forge Storage (KVS)**.
+The system uses Forge Custom UI for the presentation layer and Forge Functions for backend execution. Forge KVS is used for application configuration.
 
+This document distinguishes the architecture currently implemented in the repository from the architecture required by the MVP. A component described under the target architecture must not be considered implemented until its source code and tests exist.
+
+## 2. System Boundary
+
+Codegeist-Aura runs inside the Atlassian Forge platform.
+
+The application boundary consists of:
+
+- Custom UI frontend served as a Jira global page.
+- Forge Resolver functions exposed through the application manifest.
+- Forge KVS for application configuration.
+- Jira Cloud APIs for data access, planned for the workload analysis pipeline.
+
+The application does not use a separately hosted backend server or an external database.
+
+### 2.1 System Context
+
+```text
++------------------------------------------------------+
+|                    Jira Cloud                        |
+|                                                      |
+|  +----------------------+    +--------------------+  |
+|  | Codegeist-Aura UI    |    | Forge Functions    |  |
+|  |                      |    |                    |  |
+|  | React + TypeScript   |    | Resolver           |  |
+|  | Vite build           |    |                    |  |
+|  +----------+-----------+    +----------+---------+  |
+|             |                           |            |
+|             | @forge/bridge             |            |
+|             +-------------------------->|            |
+|                                         |            |
+|                              +----------+---------+  |
+|                              |                    |  |
+|                              v                    v  |
+|                         Jira Cloud API        Forge KVS|
+|                                                      |
++------------------------------------------------------+
 ```
-┌─────────────────────────────────────────────────────────────┐
-│  Jira Cloud                                                  │
-│                                                              │
-│  ┌───────────────────────┐      ┌────────────────────────┐  │
-│  │  TeamBalance Custom UI│      │  Forge Functions       │  │
-│  │  (React + TS, iframe) │      │  (Node.js resolvers)   │  │
-│  │                       │      │                        │  │
-│  │  invoke() ────────────┼─────►│  jiraService           │  │
-│  │  requestJira() ───────┼─────►│  capacityStore         │  │
-│  │  (langsung, sebagai   │      │  analyticsEngine       │  │
-│  │   pengguna)           │      │                        │  │
-│  └───────────┬───────────┘      └───────────┬────────────┘  │
-│              │   @forge/bridge                │ @forge/api   │
-│              ▼                                ▼              │
-│        Jira REST API v3              Jira REST/Agile API     │
-│        (sebagai pengguna yang      (asApp / asUser)          │
-│         sedang melihat)                                   │
-│                                                              │
-│  ┌───────────────────────────────────────────────────────┐  │
-│  │  Forge Storage (KVS) — kapasitas & pengaturan aplikasi │  │
-│  └───────────────────────────────────────────────────────┘  │
-└─────────────────────────────────────────────────────────────┘
-```
 
-## 2. Tanggung Jawab Komponen
+The diagram describes the intended system boundary. Jira API integration for workload data is not yet implemented.
 
-### Frontend (`static/` — aplikasi Custom UI, Vite + React + TS)
+## 3. Technology Stack
 
-| Modul | Tanggung jawab |
-|---|---|
-| `App.tsx` | Kerangka router/tab, error boundary global |
-| `views/Dashboard.tsx` | Ringkasan beban kerja, grafik, kartu anggota |
-| `views/SprintAnalysis.tsx` | Distribusi sprint + sorotan ketidakseimbangan |
-| `views/CapacitySettings.tsx` | Edit kapasitas per anggota, mode estimasi |
-| `views/Unassigned.tsx` | Tabel isu belum ditugaskan dengan tautan Jira |
-| `views/Recommendations.tsx` | Kartu rekomendasi dengan alasan |
-| `views/TeamReport.tsx` | Ringkasan yang dapat dicetak/dibagikan |
-| `components/` | `MemberCard`, `IssueTable`, `UtilizationBar`, `StateViews` (loading/empty/error), `FilterBar` |
-| `services/bridge.ts` | Pembungkus tipis: `invoke()` untuk resolver, `requestJira()` untuk pembacaan langsung |
-| `hooks/` | `useWorkload`, `useSprints`, `useCapacity` data hooks |
-
-### Backend (`src/` — fungsi Forge)
-
-| Modul | Tanggung jawab |
-|---|---|
-| `resolver.ts` | Mengekspos fungsi resolver bertipe ke frontend |
-| `services/jiraService.ts` | Pemanggilan Jira REST + Agile API via `api.asUser()/asApp()` |
-| `services/estimation.ts` | Penemuan field + ekstraksi unit beban kerja |
-| `services/analytics.ts` | Agregasi beban kerja, utilisasi, klasifikasi overload |
-| `services/recommendations.ts` | Mesin redistribusi deterministik |
-| `storage/capacityStore.ts` | Baca/tulis KVS untuk kapasitas + pengaturan |
-| `shared/types.ts` | Tipe yang dibagikan antara frontend dan backend (type-safety resolver) |
-| `shared/calculations.ts` | **Fungsi murni** (beban kerja, utilisasi, rekomendasi) — dapat diuji unit, dipakai kedua tingkat |
-
-> **Keputusan kunci**: semua logika perhitungan berada di `shared/` sebagai fungsi murni tanpa impor Forge, sehingga Vitest dapat mengujinya secara langsung dan kedua tingkat menggunakan logika yang identik.
-
-## 3. Alur Data
-
-### Jalur baca (memuat dasbor)
-
-1. Pengguna membuka halaman TeamBalance → Custom UI dimuat.
-2. Frontend memanggil `invoke('getBootstrap')` → resolver mengembalikan proyek + board yang dapat dilihat pengguna.
-3. Pengguna memilih proyek + sprint → frontend memanggil `invoke('getSprintWorkload', {projectId, sprintId})`.
-4. Resolver (`api.asUser()`) mengambil:
-   - Metadata sprint: `GET /rest/agile/1.0/sprint/{id}` dan isu: `GET /rest/agile/1.0/sprint/{id}/issue` (dipaginasi) — *atau* pencarian JQL `GET /rest/api/3/search/jql` untuk cakupan proyek.
-   - Metadata field sekali (di-cache di KVS): `GET /rest/api/3/field` untuk menemukan field story points.
-   - Detail anggota: `GET /rest/api/3/user?accountId=...` untuk nama tampilan/timezone.
-5. Resolver menjalankan `shared/calculations.ts` → mengembalikan `WorkloadReport` bertipe (anggota, isu, utilisasi, overload, belum ditugaskan, rekomendasi).
-6. Frontend merender dasbor + grafik. Pengaturan kapasitas diambil via `invoke('getCapacity')` / disimpan via `invoke('setCapacity')` → KVS.
-
-### Mengapa resolver (bukan `requestJira` frontend) untuk jalur utama
-
-- Agregasi atas isu sprint yang dipaginasi lebih bersih di sisi server.
-- `api.asUser()` menjaga izin Jira pengguna yang melihat — pengguna tanpa akses proyek mendapat hasil terfilter/kosong, bukan kebocoran error.
-- Akses KVS hanya mungkin di dalam fungsi.
-- `requestJira()` frontend tetap tersedia untuk panggilan ad-hoc ringan (misalnya pencarian isu) jika diperlukan.
-
-## 4. Strategi Integrasi Jira API
-
-| Kebutuhan | Endpoint | Scope (granular) | Auth |
-|---|---|---|---|
-| Isu dalam sprint | `GET /rest/agile/1.0/sprint/{id}/issue` (dipaginasi) | `read:sprint:jira-software`, `read:issue-details:jira`, `read:jql:jira` | asUser |
-| Metadata sprint | `GET /rest/agile/1.0/sprint/{id}` | `read:sprint:jira-software` | asUser |
-| Daftar board/sprint | `GET /rest/agile/1.0/board/{id}/sprint` | `read:board-scope:jira-software`, `read:sprint:jira-software` | asUser |
-| Isu proyek (non-sprint) | `GET /rest/api/3/search/jql` (JQL, dipaginasi) | `read:jql:jira`, `read:jira-work` | asUser |
-| Metadata field (deteksi SP) | `GET /rest/api/3/field` | `read:jira-work` | asUser |
-| Detail pengguna | `GET /rest/api/3/user?accountId=` | `read:jira-user` | asUser |
-| Daftar proyek | `GET /rest/api/3/project/search` | `read:project:jira` | asUser |
-
-**Strategi scope**: deklarasikan scope granular di atas pada `manifest.yml`; jalankan `forge lint --fix` sebelum deploy untuk menangkap scope yang hilang. **Semua panggilan menggunakan `asUser`** — aplikasi tidak meminta scope tulis dan tidak melakukan mutasi Jira. Ini model izin paling sederhana dan secara inheren menghormati akses setiap penonton.
-
-**Paginasi**: Jira Cloud search API menggunakan paginasi berbasis token (`nextPageToken`); endpoint isu sprint mengembalikan paginasi gaya `maxResults`/`startAt` — tangani keduanya.
-
-## 5. Strategi Estimasi (kendala terverifikasi)
-
-ID field Story Points berbeda di setiap situs Jira (`customfield_10016` umum di Jira Software tetapi **tidak pernah diasumsikan**). Urutan resolusi per proyek:
-
-1. **Override manual** — pengguna memasukkan ID `customfield_*` di Pengaturan Kapasitas.
-2. **Auto-deteksi** — pindai `/rest/api/3/field` untuk field yang `name`-nya cocok dengan `/story points/i` (atau tipe schema `number` + heuristik nama); simpan hasil di KVS per situs.
-3. **Estimasi waktu** — `timeoriginalestimate` (detik → jam) jika mode dikonfigurasi.
-4. **Jumlah isu** — setiap isu belum selesai bernilai 1; UI memberi label mode sebagai "Jumlah isu".
-
-Mode estimasi disimpan per proyek di KVS dan ditampilkan di footer/badge UI — provenance selalu terlihat.
-
-## 6. Skema Penyimpanan (Forge KVS)
-
-KVS menyimpan nilai JSON di bawah kunci string, ter-scope per instalasi Forge.
-
-| Kunci | Nilai | Ditulis oleh |
+| Layer | Technology | Responsibility |
 |---|---|---|
-| `capacity:{sprintId}` | Peta `{ memberAccountId: { capacity, unit } }` | resolver `setCapacity` |
-| `settings:estimation` | `{ [projectId]: { mode: 'points'\|'time'\|'count', fieldId?: string } }` | resolver `setEstimationConfig` |
-| `settings:thresholds` | `{ overloadThreshold: number, watchThreshold: number }` | UI pengaturan |
-| `cache:fields` | Metadata field terdeteksi (TTL pendek, opsional) | jiraService |
+| Platform | Atlassian Forge | Application runtime and hosting |
+| Jira module | `jira:globalPage` | Application entry point in Jira |
+| Frontend | React | User interface |
+| Frontend language | TypeScript | Type-safe application code |
+| Frontend bundler | Vite | Custom UI build |
+| Frontend/backend bridge | `@forge/bridge` | Resolver invocation |
+| Backend | Forge Resolver | Backend function dispatch |
+| Jira API client | `@forge/api` | Planned Jira REST API access |
+| Configuration storage | `@forge/kvs` | Application settings |
+| Unit testing | Vitest | Automated tests |
+| Static analysis | ESLint | Code quality checks |
 
-Default kapasitas: jika anggota belum memiliki kapasitas terkonfigurasi, aplikasi menyarankan `totalWorkload / memberCount` (pembagian merata) dan memberi label "disarankan — belum dikonfigurasi".
+The Forge runtime is configured as `nodejs22.x` in `manifest.yml`.
 
-## 7. Model Perhitungan Beban Kerja
+## 4. Repository Architecture
 
+The relevant source structure is:
+
+```text
+CodeGeist-Aura/
+├── docs/
+├── src/
+│   ├── index.ts
+│   ├── shared/
+│   │   ├── types.ts
+│   │   └── calculations.ts
+│   └── storage/
+│       └── settingsStore.ts
+├── static/
+│   └── codegeist-aura/
+│       └── src/
+├── tests/
+├── manifest.yml
+├── package.json
+├── tsconfig.json
+└── AGENT.md
 ```
-workload(member)     = Σ unit(issue) untuk isu belum selesai yang ditugaskan ke member dalam cakupan
-unit(issue)          = storyPoints | hours(timeoriginalestimate) | 1   (sesuai mode)
-utilization(member)  = workload / capacity × 100
-klasifikasi          = utilization ≥ overloadThreshold → OVERLOADED
-                       ≥ watchThreshold → WATCH
-                       else → ON_TRACK
-unassigned           = isu belum selesai dengan assignee == null dalam cakupan
-```
 
-Semua perhitungan berada di `shared/calculations.ts` — murni, deterministik, diuji unit dengan Vitest.
+The frontend and backend are maintained in the same repository but have separate build responsibilities.
 
-## 8. Desain Mesin Rekomendasi
+### 4.1 Frontend
 
-Algoritma greedy deterministik di `shared/recommendations.ts`:
+Location: `static/codegeist-aura/`
 
-1. Identifikasi anggota yang overload (utilisasi ≥ ambang).
-2. Bangun kandidat pemindahan, urut prioritas:
-   a. Isu belum ditugaskan (prioritas tertinggi dulu) → tugaskan ke anggota dengan utilisasi terendah & headroom.
-   b. Isu dari anggota overload → pindahkan ke anggota dengan utilisasi terendah, dengan syarat beban yang dipindahkan ≤ headroom penerima.
-3. Untuk setiap saran hasilkan: `{ issueKey, fromMember, toMember, reason }` di mana reason adalah string bahasa sederhana ("Pindahkan PROJ-123 (5 pts) dari Alice (120%) ke Bob (60%) — Alice menjadi 95%, Bob menjadi 75%").
-4. Batasi maksimal N saran (default 5); tidak pernah mengubah Jira — output berupa teks advisory + tautan "Buka di Jira".
+The frontend is a React and TypeScript application built with Vite and served through a Forge Custom UI resource.
 
-Determinisme: sort stabil berdasarkan (prioritas, issue key) sehingga input identik selalu menghasilkan output identik — penting untuk pengujian dan reprodusibilitas demo.
+Its responsibilities are:
 
-## 9. Penanganan Kesalahan & Izin
+- Render the application interface.
+- Handle navigation between application sections.
+- Display backend responses.
+- Collect user input for application settings.
+- Invoke backend functions through the Forge bridge.
 
-| Situasi | Perilaku |
+The current interface contains the initial dashboard structure and navigation for the planned workload analysis features.
+
+The dashboard is not yet connected to Jira workload data.
+
+### 4.2 Backend
+
+Location: `src/`
+
+The backend entry point is `src/index.ts`.
+
+It creates a Forge Resolver instance and registers the following handlers:
+
+| Resolver | Current responsibility |
 |---|---|
-| Pengguna tidak memiliki izin proyek | Jira mengembalikan data terfilter/kosong via asUser; UI menampilkan status kosong "Tidak ada akses atau tidak ada data" |
-| Sprint tanpa isu | Status kosong khusus dengan penjelasan |
-| Tidak ada field estimasi | Cadangan jumlah otomatis + badge terlihat |
-| Jira API 403/404/429 | Resolver menangkap, mengembalikan error bertipe; UI menampilkan pesan actionable ("periksa izin", "coba lagi") |
-| Timeout fungsi Forge | Jaga resolver tetap cepat; batasi halaman isu (mis. 10 halaman × 100); tampilkan peringatan data parsial jika terpotong |
-| Kapasitas belum diatur | Kapasitas pembagian merata yang disarankan, diberi label sebagai saran |
+| `getAppInfo` | Returns application name, version, and description. |
+| `getSettings` | Loads application settings. |
+| `setSettings` | Persists application settings. |
 
-## 10. Keamanan & Privasi
+The exported handler is connected to the `resolver` function declared in `manifest.yml`.
 
-- **Tanpa rahasia**: aplikasi tidak menyimpan token API; Forge mengelola autentikasi. Tidak diperlukan env-var rahasia.
-- **Tanpa scope tulis**: manifest hanya mendeklarasikan scope baca-saja.
-- **asUser di mana-mana**: akses data selalu dibatasi oleh izin Jira penonton.
-- **Tanpa panggilan eksternal**: tidak ada `fetch` ke layanan eksternal, tidak ada web trigger, tidak ada egress — seluruh data tetap di dalam Atlassian.
-- **Data KVS** bersifat per-instalasi; data kapasitas adalah metadata tim yang tidak sensitif.
-- Custom UI berjalan di iframe tersandbox; bridge adalah satu-satunya saluran ke backend.
+The current resolver implementation does not yet provide Jira project, sprint, or issue retrieval operations.
 
-## 11. Teamwork Graph (evaluasi P2)
+### 4.3 Shared Code
 
-Terverifikasi: Atlassian mendokumentasikan "Call the Teamwork Graph API" untuk aplikasi Forge. Kelayakan untuk peningkatan terkait MVP (misalnya "siapa lagi yang mengerjakan epic ini") tampak masuk akal tetapi **belum diverifikasi end-to-end** — diperlakukan hanya sebagai kandidat bonus prize P2, bergantung pada spike di Minggu 3. Bukan dependensi.
+Location: `src/shared/`
 
-## 12. Deployment
+Shared source code contains types and calculation utilities used by the application.
 
-- `forge create` → `forge deploy` → instalasi via tautan `forge install` pada situs dev Jira tim.
-- `manifest.yml` info aplikasi: nama "TeamBalance", modul: `jira:globalPage` + `resource` (Custom UI) + `function` (resolver).
-- Environment: promosi `development` → `production` tunggal untuk tautan instalasi juri.
+| File | Responsibility |
+|---|---|
+| `types.ts` | Shared TypeScript definitions. |
+| `calculations.ts` | Calculation utilities and logic covered by unit tests. |
+
+Calculation behavior must remain deterministic and independently testable. Business rules for workload aggregation and recommendations will be specified before their implementation is considered complete.
+
+### 4.4 Storage
+
+Location: `src/storage/settingsStore.ts`
+
+The storage module provides the settings operations used by the resolver.
+
+The application uses Forge KVS rather than a separately managed database.
+
+Capacity configuration and other persistent application preferences belong to this storage boundary. Their final key structure and data model must be documented alongside their implementation.
+
+## 5. Runtime and Request Flow
+
+### 5.1 Current Request Flow
+
+The currently verified application flow is:
+
+1. A user opens Codegeist-Aura from Jira.
+2. Jira loads the Forge Custom UI resource.
+3. The React application renders its initial interface.
+4. The frontend invokes the backend through the Forge bridge.
+5. The Forge Resolver dispatches the requested handler.
+6. The backend returns the response to the frontend.
+7. The frontend displays the returned application information.
+
+The connection has been verified in the development installation. The dashboard displays the application version returned by the backend.
+
+### 5.2 Current Settings Flow
+
+The backend exposes two settings operations:
+
+```text
+Frontend
+   |
+   | invoke('getSettings')
+   v
+Forge Resolver
+   |
+   v
+settingsStore.loadSettings()
+   |
+   v
+Forge KVS
+```
+
+The write path is:
+
+```text
+Frontend
+   |
+   | invoke('setSettings', payload)
+   v
+Forge Resolver
+   |
+   v
+settingsStore.saveSettings()
+   |
+   v
+Forge KVS
+```
+
+These handlers exist in the current backend. Full settings interaction and persistence behavior must be verified through application-level tests before being treated as complete functionality.
+
+## 6. Target Jira Data Pipeline
+
+The workload analysis pipeline is a planned backend responsibility.
+
+Its intended processing sequence is:
+
+```text
+Jira Cloud
+    |
+    | Read project, sprint, and issue data
+    v
+Jira Data Retrieval
+    |
+    | Normalize API responses
+    v
+Workload Input Model
+    |
+    | Apply estimation rules
+    v
+Workload Calculation
+    |
+    | Compare against configured capacity
+    v
+Analysis Result
+    |
+    +---- Member workload
+    +---- Utilization
+    +---- Overload indicators
+    +---- Unassigned issues
+    +---- Redistribution recommendations
+    |
+    v
+Forge Resolver Response
+    |
+    v
+Custom UI
+```
+
+The pipeline must be implemented in independently testable stages.
+
+### 6.1 Jira Data Retrieval
+
+The backend is expected to retrieve only the Jira information required by the selected analysis scope.
+
+Potential data includes:
+
+- Project metadata.
+- Board and sprint information.
+- Issue identifiers and summaries.
+- Issue status and assignee.
+- Available estimation fields.
+- User information required for presentation.
+
+The exact endpoint selection, pagination behavior, response normalization, and error handling must be established during the Jira integration implementation.
+
+No assumption should be made that a particular Jira field or endpoint is available on every site.
+
+### 6.2 Estimation Normalization
+
+The system requires a consistent workload unit before issues can be aggregated.
+
+The planned fallback order is:
+
+1. Story Points.
+2. Original time estimate, converted into hours.
+3. Issue count.
+
+The selected estimation mode and its provenance must be visible in the application. A fallback must not silently mix incompatible units.
+
+Site-specific custom field identifiers must be discovered or configured rather than hardcoded as universal identifiers.
+
+### 6.3 Workload Calculation
+
+For each team member, the analysis engine will aggregate the workload of relevant unfinished issues within the selected scope.
+
+Utilization is defined as:
+
+```text
+utilization = workload / capacity * 100
+```
+
+Overload classification must use configurable thresholds and a clearly defined boundary rule.
+
+Issues without an assignee must be reported separately rather than included in a member's workload.
+
+The calculation engine must handle missing estimates, missing capacities, empty datasets, and invalid values explicitly.
+
+### 6.4 Redistribution Recommendations
+
+The recommendation engine is intended to generate deterministic suggestions using workload, capacity, and issue-level evidence.
+
+Each recommendation must include:
+
+- Issue identifier.
+- Current assignee, when applicable.
+- Suggested recipient.
+- Workload value and unit.
+- Reason for the recommendation.
+
+Recommendations are advisory only. The engine must not execute Jira issue assignment or other mutations.
+
+The algorithm and its constraints must be specified and tested independently before UI integration.
+
+## 7. Data Ownership and Persistence
+
+The system has two primary data sources.
+
+| Data | Source | Ownership |
+|---|---|---|
+| Projects and issues | Jira Cloud | Jira |
+| Sprint and board information | Jira Software | Jira |
+| User and assignee information | Jira Cloud | Jira |
+| Capacity configuration | Forge KVS | Codegeist-Aura |
+| Application preferences | Forge KVS | Codegeist-Aura |
+| Workload analysis | Derived at runtime | Codegeist-Aura |
+
+Jira remains the source of truth for project and issue data.
+
+Forge KVS stores application-specific configuration. It must not become an alternative source of truth for Jira issue information.
+
+## 8. Authorization and Security Boundaries
+
+Jira data access must respect the permissions of the user interacting with the application.
+
+The intended integration model is user-context Jira access through Forge APIs, subject to the permissions and scopes declared in `manifest.yml`.
+
+The current manifest declares read-oriented scopes:
+
+- `read:jira-work`
+- `read:jira-user`
+- `read:jql:jira`
+- `read:issue-details:jira`
+- `read:sprint:jira-software`
+- `read:board-scope:jira-software`
+- `read:project:jira`
+
+The presence of a scope in the manifest does not mean the corresponding API integration has already been implemented.
+
+Security requirements:
+
+1. Request only the scopes required by implemented functionality.
+2. Do not introduce Jira write scopes for the workload analysis MVP.
+3. Do not store user API tokens in application storage.
+4. Validate resolver input before processing it.
+5. Do not expose data that the requesting user cannot access in Jira.
+6. Treat capacity configuration as application data, not as Jira issue data.
+7. Keep recommendations separate from actual Jira mutations.
+
+## 9. Failure Handling
+
+The target implementation must distinguish between integration failures and valid empty results.
+
+| Condition | Required behavior |
+|---|---|
+| No accessible project | Display an appropriate empty or permission state. |
+| Sprint contains no relevant issues | Return an empty analysis result. |
+| Issue has no estimation value | Apply the configured fallback or report missing data. |
+| Member has no configured capacity | Mark capacity as unconfigured. |
+| Jira API returns an authorization error | Return a controlled permission error. |
+| Jira API returns rate limiting | Handle retry or report temporary unavailability. |
+| Pagination is incomplete | Do not present partial results as complete. |
+| KVS operation fails | Return a controlled storage error. |
+
+Error responses should be structured so the frontend can display actionable messages without exposing internal implementation details.
+
+## 10. Testing Boundaries
+
+Testing is divided into three levels.
+
+### Unit Tests
+
+Test isolated calculation and transformation logic.
+
+Examples:
+
+- Workload aggregation.
+- Utilization calculation.
+- Threshold classification.
+- Estimation fallback.
+- Recommendation ordering.
+- Handling of missing and invalid input.
+
+### Backend Integration Tests
+
+Verify:
+
+- Resolver input and output contracts.
+- Jira API response handling.
+- Pagination.
+- Permission failures.
+- KVS read and write operations.
+
+### Jira Environment Tests
+
+Verify the installed application in a development Jira site:
+
+- Custom UI loading.
+- Frontend-to-resolver communication.
+- Resolver execution.
+- Jira data access under the current user's permissions.
+- Settings persistence.
+- Correct display of empty and error states.
+
+A successful frontend build or Forge deployment alone does not establish that Jira data integration works.
+
+## 11. Deployment Model
+
+The application uses Forge environments.
+
+The development workflow is:
+
+```text
+Source Changes
+     |
+     v
+Local Validation
+     |
+     v
+forge lint
+     |
+     v
+forge deploy --environment development
+     |
+     v
+forge install / forge install --upgrade
+     |
+     v
+forge tunnel
+     |
+     v
+Jira Development Testing
+```
+
+The development environment is used for implementation and integration testing.
+
+Production deployment must be treated as a separate release operation after validation and review.
+
+The application manifest defines the Jira global page, Custom UI resource, resolver function, runtime, application identifier, and required scopes.
+
+## 12. Architectural Constraints
+
+The following constraints apply to implementation:
+
+- Keep the application within the Atlassian Forge platform.
+- Keep frontend presentation separate from backend data access.
+- Keep business calculations independent from Forge-specific APIs.
+- Keep Jira data read-only.
+- Keep workload calculations deterministic.
+- Preserve issue-level evidence for analytical results.
+- Make estimation units and fallback behavior explicit.
+- Avoid external services unless a documented architectural decision justifies them.
+- Test calculation logic independently from Jira API integration.
+
+## 13. Implementation Status
+
+| Component | Status |
+|---|---|
+| Forge application registration | Implemented |
+| Jira global page module | Implemented |
+| React Custom UI scaffold | Implemented |
+| Forge Resolver entry point | Implemented |
+| Application information resolver | Implemented |
+| Settings resolver handlers | Implemented |
+| Forge KVS settings integration | Implemented at storage layer |
+| Frontend and resolver connection | Verified |
+| Jira project retrieval | Not implemented |
+| Sprint and issue retrieval | Not implemented |
+| Workload analysis pipeline | Not implemented |
+| Capacity-based utilization | Not implemented |
+| Overload detection | Not implemented |
+| Unassigned-work analysis | Not implemented |
+| Redistribution engine | Not implemented |
+| Team reporting | Not implemented |
+
+Status must be updated only when implementation evidence is available.
+
+---
+
+## Related Documents
+
+- [README](../README.md)
+- [Requirements](REQUIREMENTS.md)
+- [Specification](SPECIFICATION.md)
+- [Roadmap](ROADMAP.md)
+- [Decisions](DECISIONS.md)
+- [Compliance](COMPLIANCE.md)
+- [Setup](SETUP.md)
+- [Team](TEAM.md)

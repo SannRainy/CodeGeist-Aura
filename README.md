@@ -1,67 +1,211 @@
-# TeamBalance
+﻿# Codegeist-Aura
 
-> **Balance the work. Empower the team.**
-> *(Seimbangkan pekerjaan. Berdayakan tim.)*
+**Balance the work. Empower the team.**
 
-TeamBalance adalah aplikasi **Atlassian Forge** untuk **Jira Cloud** yang mengubah data sprint dan proyek menjadi wawasan beban kerja (workload) yang dapat ditindaklanjuti bagi tech lead engineering.
+Codegeist-Aura adalah aplikasi Atlassian Forge untuk Jira Cloud yang dirancang untuk membantu engineering team lead memahami distribusi beban kerja anggota tim melalui analisis workload, kapasitas, dan rekomendasi redistribusi pekerjaan.
 
-Dibangun untuk **Atlassian Codegeist 2026** — kategori: **Apps for Software Teams** (Aplikasi untuk Tim Software).
+Aplikasi ini dikembangkan untuk Atlassian Codegeist 2026, kategori **Apps for Software Teams**.
 
----
+## 1. Project Status
 
-## Pernyataan Masalah
+**Current stage:** Application Foundation & Forge Integration
 
-Jira melacak *pekerjaan apa* yang ada, tetapi tech lead masih menjawab pertanyaan beban kerja secara manual:
+Fondasi aplikasi telah berhasil dibuat, di-deploy, dan di-install pada Jira Cloud development environment.
 
-- Siapa yang kelebihan beban pada sprint ini?
-- Siapa yang masih memiliki kapasitas cadangan?
-- Isu mana yang belum ditugaskan?
-- Apakah pekerjaan terdistribusi secara adil di seluruh tim?
+Implementasi yang telah diverifikasi:
 
-Menjawab pertanyaan ini saat ini berarti membuka papan satu per satu, memeriksa assignee satu per satu, dan menjumlahkan story points atau estimasi dalam pikiran. Prosesnya lambat, tidak konsisten, dan mudah keliru — terutama di tengah sprint ketika keputusan paling penting.
+- Forge Custom UI menggunakan React, TypeScript, dan Vite.
+- Forge Resolver sebagai backend aplikasi.
+- Komunikasi frontend dengan backend melalui Forge Bridge.
+- Struktur penyimpanan konfigurasi menggunakan Forge KVS.
+- Aplikasi berhasil di-deploy dan di-install pada Jira Cloud development site.
+- Halaman aplikasi berhasil dibuka melalui Jira.
+- Pemanggilan backend resolver dari frontend telah berhasil diverifikasi.
+- Validasi typecheck, unit test, lint, build, dan Forge lint sebelumnya berhasil dijalankan.
 
-## Solusi
+**Status fitur:** Pengambilan dan analisis data pekerjaan Jira belum diimplementasikan. Dashboard saat ini masih berupa antarmuka awal, bukan dashboard analitik yang sudah berfungsi penuh. Integrasi runtime untuk membaca dan menulis konfigurasi KVS juga masih memerlukan verifikasi.
 
-TeamBalance menambahkan **dasbor Kecerdasan Beban Kerja** di dalam Jira. Aplikasi membaca data proyek dan sprint Jira secara langsung, menormalkan data tersebut menjadi metrik beban kerja yang dapat dibandingkan, dan menampilkan:
+## 2. Problem Definition
 
-- Beban kerja dan utilisasi kapasitas per anggota tim
-- Deteksi beban berlebih dengan bukti (isu-isu aktual yang membentuk angka tersebut)
-- Deteksi pekerjaan belum ditugaskan
-- Rekomendasi redistribusi yang deterministik dan dapat dijelaskan
-- Laporan tim yang ringkas untuk diskusi sprint
+Jira menyediakan informasi mengenai issue, sprint, assignee, dan estimasi pekerjaan. Namun, informasi tersebut belum secara langsung memberikan gambaran agregat mengenai distribusi beban kerja anggota engineering team.
 
-Semua dihitung dari data Jira nyata. Tidak ada yang dikarang; ketika Jira tidak menyediakan kolom estimasi, aplikasi beralih ke mode cadangan secara transparan dan memberi label yang jelas.
+Tech lead masih perlu mengumpulkan dan membandingkan informasi dari berbagai issue untuk mengetahui:
 
-## Fitur Utama (MVP)
+- Anggota tim yang memiliki beban kerja melebihi kapasitas.
+- Anggota tim yang masih memiliki kapasitas tersedia.
+- Pekerjaan yang belum memiliki assignee.
+- Distribusi pekerjaan yang tidak seimbang dalam suatu sprint.
 
-| Fitur | Deskripsi |
+Codegeist-Aura dikembangkan untuk mengolah informasi tersebut menjadi metrik dan rekomendasi yang dapat digunakan dalam pengambilan keputusan tim.
+
+## 3. MVP Scope
+
+Target implementasi MVP mencakup komponen berikut.
+
+| Component | Responsibility |
 |---|---|
-| Ringkasan Beban Kerja | Dasbor anggota tim, beban kerja, kapasitas, utilisasi; filter berdasarkan proyek/sprint |
-| Deteksi Beban Berlebih | Menandai anggota yang melebihi kapasitas beserta bukti per isu |
-| Pekerjaan Belum Ditugaskan | Daftar isu belum selesai tanpa assignee, dengan prioritas dan estimasi |
-| Analisis Sprint | Tampilan distribusi dan ketidakseimbangan untuk sprint terpilih |
-| Rekomendasi Cerdas | Saran redistribusi deterministik dengan alasan (hanya advisory — tidak pernah mengubah assignee secara otomatis) |
-| Pengaturan Kapasitas | Kapasitas per anggota yang dapat dikonfigurasi (points atau jam per sprint) |
-| Laporan Tim | Tampilan ringkasan untuk diskusi tim |
+| Workload Dashboard | Menampilkan ringkasan beban kerja dan utilisasi anggota tim. |
+| Sprint Analysis | Menganalisis distribusi pekerjaan pada sprint terpilih. |
+| Unassigned Work | Mengidentifikasi issue yang belum memiliki assignee. |
+| Overload Detection | Membandingkan beban kerja dengan kapasitas anggota tim. |
+| Redistribution Recommendation | Menghasilkan rekomendasi redistribusi pekerjaan secara deterministik. |
+| Capacity Settings | Mengelola konfigurasi kapasitas anggota tim. |
+| Team Report | Menyediakan ringkasan hasil analisis untuk evaluasi tim. |
 
-## Teknologi yang Direncanakan
+Seluruh rekomendasi bersifat advisory. Aplikasi tidak melakukan perubahan assignee, status issue, sprint, atau data pekerjaan Jira secara otomatis.
 
-- **Atlassian Forge** (modul Custom UI, aplikasi full-page `jira:globalPage`)
-- **React + TypeScript** (mode strict), build Vite, `@forge/bridge`
-- **Fungsi resolver Forge** untuk pemanggilan Jira API dan penyimpanan
-- **Jira Cloud REST API v3** + **Agile API** (`/rest/agile/1.0/`)
-- **Forge Storage (KVS)** untuk pengaturan kapasitas dan preferensi aplikasi
-- **Chart.js** (`react-chartjs-2`) untuk grafik distribusi
-- **Vitest** untuk unit test logika perhitungan/rekomendasi
-- Design token Atlassian / theming bergaya Primer jika memungkinkan
+Daftar di atas merupakan target MVP, bukan pernyataan bahwa seluruh fitur telah selesai diimplementasikan.
 
-## Dokumentasi
+## 4. Technical Stack
 
-- [Kebutuhan Produk](docs/REQUIREMENTS.md)
-- [Arsitektur Teknis](docs/ARCHITECTURE.md)
-- [Spesifikasi UI/UX](docs/SPECIFICATION.md)
-- [Peta Jalan Pengembangan](docs/ROADMAP.md)
-- [Pembagian Tugas Tim](docs/TEAM.md)
-- [Kepatuhan Codegeist](docs/COMPLIANCE.md)
-- [Keputusan & ADR](docs/DECISIONS.md)
-- [Panduan Setup & Cara Menjalankan](docs/SETUP.md)
+| Layer | Technology |
+|---|---|
+| Platform | Atlassian Forge |
+| Application Module | Jira Global Page |
+| Frontend | React, TypeScript |
+| Frontend Build | Vite |
+| Backend | Forge Resolver |
+| Jira Integration | @forge/api |
+| Frontend Bridge | @forge/bridge |
+| Configuration Storage | Forge KVS |
+| Unit Testing | Vitest |
+| Static Analysis | ESLint |
+| Package Management | npm |
+
+Aplikasi menggunakan model eksekusi serverless yang disediakan Atlassian Forge. Arsitektur saat ini tidak menggunakan backend server eksternal.
+
+## 5. Architecture Overview
+
+Alur arsitektur aplikasi:
+
+Jira Cloud
+    |
+    v
+Forge Custom UI
+    |
+    v
+React Application
+    |
+    | @forge/bridge
+    v
+Forge Resolver
+    |
+    +---- Jira REST API
+    |
+    +---- Forge KVS
+
+Frontend menangani antarmuka dan interaksi pengguna. Resolver menangani operasi backend, termasuk akses data Jira dan penyimpanan konfigurasi.
+
+Integrasi pengambilan data Jira dan pemrosesan workload merupakan bagian dari implementasi berikutnya.
+
+Rincian komponen, batas sistem, dan aliran data dijelaskan dalam [Architecture](docs/ARCHITECTURE.md).
+
+## 6. Repository Structure
+
+Struktur utama repository:
+
+CodeGeist-Aura/
+├── docs/
+│   ├── ARCHITECTURE.md
+│   ├── COMPLIANCE.md
+│   ├── CONTEXT.md
+│   ├── DECISIONS.md
+│   ├── REQUIREMENTS.md
+│   ├── SETUP.md
+│   ├── SPECIFICATION.md
+│   ├── TASK.md
+│   └── TEAM.md
+├── src/
+│   ├── index.ts
+│   ├── shared/
+│   └── storage/
+├── static/
+│   └── codegeist-aura/
+├── tests/
+├── manifest.yml
+├── package.json
+├── tsconfig.json
+└── AGENT.md
+
+Struktur di atas menunjukkan direktori dan file utama. Detail implementasi dapat berkembang selama pengembangan.
+
+## 7. Development
+
+### Prerequisites
+
+- Node.js versi yang direkomendasikan Forge CLI.
+- npm.
+- Akun Atlassian.
+- Jira Cloud site.
+- Atlassian Forge CLI.
+
+Forge CLI yang digunakan memberikan peringatan bahwa Node.js 22.x atau 24.x merupakan versi yang didukung. Versi lain mungkin tetap berjalan, tetapi tidak dijamin kompatibel.
+
+### Install Dependencies
+
+Jalankan dari root repository:
+
+    npm install
+    npm --prefix static/codegeist-aura install
+
+### Validation
+
+Jalankan validasi berikut dari root repository:
+
+    npm run typecheck
+    npm test
+    npm run lint
+    npm run build
+    forge lint
+
+### Forge Development
+
+Autentikasi, registrasi aplikasi, deployment, instalasi, dan tunnel menggunakan Forge CLI.
+
+Panduan lengkap tersedia di [Setup Guide](docs/SETUP.md).
+
+Catatan: Vite dapat digunakan untuk pengembangan frontend secara lokal, tetapi fitur Forge Bridge perlu diuji melalui aplikasi yang berjalan di lingkungan Jira.
+
+## 8. Documentation
+
+| Document | Description |
+|---|---|
+| [Requirements](docs/REQUIREMENTS.md) | Kebutuhan fungsional dan nonfungsional. |
+| [Architecture](docs/ARCHITECTURE.md) | Struktur sistem, batas komponen, dan aliran data. |
+| [Specification](docs/SPECIFICATION.md) | Spesifikasi antarmuka dan perilaku aplikasi. |
+| [Task](docs/TASK.md) | Tahapan implementasi, prioritas, dan kriteria penyelesaian. |
+| [Context](docs/CONTEXT.md) | Status proyek, bukti verifikasi, dan pekerjaan yang belum selesai. |
+| [Team](docs/TEAM.md) | Pembagian tanggung jawab dan koordinasi tim. |
+| [Compliance](docs/COMPLIANCE.md) | Permission, keamanan, dan kepatuhan platform serta kompetisi. |
+| [Decisions](docs/DECISIONS.md) | Catatan keputusan teknis dan arsitektur. |
+| [Setup](docs/SETUP.md) | Prosedur instalasi dan pengembangan. |
+| [Agent](AGENT.md) | Pedoman kerja agen pengembangan. |
+
+## 9. Engineering Constraints
+
+Beberapa batasan menjadi dasar implementasi:
+
+1. Aplikasi hanya membaca data pekerjaan Jira untuk kebutuhan analisis.
+2. Aplikasi tidak mengubah issue, assignee, status, atau sprint.
+3. Perhitungan workload harus dapat ditelusuri kembali ke issue sumber.
+4. Rekomendasi redistribusi harus deterministik dan memiliki alasan yang dapat dijelaskan.
+5. Kapasitas anggota tim harus dapat dikonfigurasi.
+6. Data yang tidak tersedia tidak boleh digantikan dengan asumsi tanpa penanda yang jelas.
+7. Akses Jira harus mengikuti permission dan scope yang dideklarasikan dalam Forge manifest.
+8. Implementasi harus mengikuti kebutuhan MVP dan menghindari kompleksitas yang tidak diperlukan.
+9. Setiap fitur harus memiliki pengujian dan bukti verifikasi yang dapat diperiksa.
+
+## 10. Project Objective
+
+Tujuan proyek adalah membangun alat bantu analisis distribusi beban kerja yang terintegrasi langsung dengan Jira Cloud.
+
+Keberhasilan implementasi MVP diukur berdasarkan:
+
+- Ketepatan pengambilan data Jira.
+- Konsistensi dan keterlacakan perhitungan workload.
+- Ketepatan identifikasi overload dan unassigned work.
+- Transparansi alasan di balik rekomendasi redistribusi.
+- Kegunaan hasil analisis bagi engineering team lead.
+- Stabilitas aplikasi dalam lingkungan Atlassian Forge.
+
+Pengembangan dilakukan secara bertahap dengan mengutamakan implementasi yang dapat diuji, diverifikasi, dan dipertanggungjawabkan.

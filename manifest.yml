@@ -1,4 +1,4 @@
-# TeamBalance — Forge App Manifest
+# Codegeist-Aura — Forge App Manifest
 # Referensi: docs/ARCHITECTURE.md
 #
 # CATATAN: `app.id` adalah placeholder. Setelah `forge login` + `forge register`
@@ -7,27 +7,25 @@
 
 modules:
   jira:globalPage:
-    - key: teambalance
-      resource: teambalance-ui
+    - key: codegeist-aura
+      resource: codegeist-aura-ui
       resolver:
         function: resolver
       layout: blank
-      title: TeamBalance
+      title: Codegeist-Aura
 
   function:
     - key: resolver
       handler: index.handler
 
 resources:
-  - key: teambalance-ui
-    path: static/teambalance/build
+  - key: codegeist-aura-ui
+    path: static/codegeist-aura/build
 
 app:
   runtime:
     name: nodejs22.x
-  # TODO(stage-3): ganti dengan ARI dari `forge register`
-  # Format: ari:cloud:ecosystem::app/<uuid>
-  id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000000
+  id: ari:cloud:ecosystem::app/cc5b2678-e6b4-4031-b6b3-87cd709baa3c
 
 permissions:
   scopes:

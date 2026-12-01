@@ -1,11 +1,11 @@
 {
-  "name": "teambalance",
+  "name": "codegeist-aura",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "TeamBalance — Workload & Collaboration Intelligence untuk Jira Cloud (Atlassian Forge)",
+  "description": "Codegeist-Aura — Workload & Collaboration Intelligence untuk Jira Cloud (Atlassian Forge)",
   "scripts": {
-    "build": "npm --prefix static/teambalance run build",
+    "build": "npm --prefix static/codegeist-aura run build",
     "test": "vitest run",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "lint": "eslint .",

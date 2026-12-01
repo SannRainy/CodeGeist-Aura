@@ -14,7 +14,7 @@ import { loadSettings, saveSettings } from './storage/settingsStore';
 const resolver = new Resolver();
 
 const APP_INFO: AppInfo = {
-  name: 'TeamBalance',
+  name: 'Codegeist-Aura',
   version: '0.1.0',
   description: 'Balance the work. Empower the team.',
 };

@@ -30,7 +30,7 @@ export default function App() {
     <div className="app-shell">
       <aside className="sidebar">
         <div className="brand">
-          <span className="brand-name">TeamBalance</span>
+          <span className="brand-name">Codegeist-Aura</span>
           <span className="brand-tagline">Balance the work. Empower the team.</span>
         </div>
         <nav className="nav">

@@ -1,5 +1,5 @@
 /**
- * Logika perhitungan murni (pure functions) untuk TeamBalance.
+ * Logika perhitungan murni (pure functions) untuk Codegeist-Aura.
  * Tidak boleh mengimpor Forge API, React, atau modul backend —
  * agar dapat diuji unit dengan Vitest dan dipakai frontend maupun backend.
  * Lihat docs/ARCHITECTURE.md bagian "Model Perhitungan Beban Kerja".

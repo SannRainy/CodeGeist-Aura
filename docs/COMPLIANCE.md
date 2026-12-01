@@ -1,93 +1,257 @@
-# TeamBalance — Kepatuhan Codegeist 2026
+﻿# Codegeist 2026 Compliance
 
-Diverifikasi terhadap sumber resmi (1 Des 2026):
+Dokumen ini mencatat persyaratan Codegeist 2026, kesesuaian Codegeist-Aura, status pemenuhan, dan bukti yang harus disiapkan sebelum submission.
+
+Referensi utama:
 - https://codegeist2026.devpost.com/
 - https://codegeist2026.devpost.com/rules
 - https://developer.atlassian.com/platform/forge/
 
-> Catatan: halaman devpost.com mengembalikan 403 ke pengambilan otomatis; persyaratan di bawah diverifikasi melalui konten resmi yang diindeks pencarian dan dicross-check. Disarankan memeriksa ulang halaman rules secara manual sebelum pengumpulan.
+Tanggal pemeriksaan: 1 Desember 2026.
 
-## 1. Persyaratan Resmi (terverifikasi)
+Aturan resmi Codegeist dapat berubah. Periksa kembali halaman rules sebelum submission. Jika terdapat perbedaan antara dokumen internal ini dan aturan resmi, aturan resmi yang berlaku.
 
-| Persyaratan | Status |
-|---|---|
-| Membangun aplikasi menggunakan platform **Atlassian Forge** | ✅ Direncanakan — Forge Custom UI + Functions + Storage |
-| Berintegrasi dengan **≥1 produk/kapabilitas Atlassian** (Jira, Confluence, JSM, Bitbucket, Teamwork Graph, Rovo) | ✅ Jira Cloud (REST + Agile API) |
-| Memilih **satu kategori resmi** | ✅ **Apps for Software Teams** |
-| Aplikasi fungsional yang **dapat diinstal dan diuji juri** | ✅ Tautan deploy + instalasi direncanakan |
-| Menyediakan **tautan instalasi** | ⏳ Direncanakan (Fase 3) |
-| **Dokumentasi bahasa Inggris** | ✅ Dokumen dalam bahasa Inggris; README + docs/ |
-| **Video demo YouTube publik < 5 menit** | ⏳ Direncanakan (Fase 3) |
-| Mengikuti persyaratan keamanan/izin/deployment Forge | ✅ Scope baca-saja, asUser, tanpa rahasia |
-| Kode sumber publik | ⏳ Repo GitHub publik direncanakan |
-| Proyek baru (atau diperbarui selama periode pengumpulan) | ✅ Proyek baru dimulai 1 Des 2026 |
+## 1. Persyaratan Kompetisi
 
-## 2. Tanggal Penting (terverifikasi)
-
-| Peristiwa | Tanggal |
-|---|---|
-| Deadline pengumpulan | **22 Des 2026 @ 12:00 siang PST** |
-| Periode penjurian | 5 Jan – 3 Feb 2027 |
-| Pemenang diumumkan | ±15 Feb 2027 |
-
-## 3. Justifikasi Kategori — Apps for Software Teams
-
-Deskripsi kategori Codegeist: *"Memberi tim dev konteks untuk ship dengan percaya diri — code review lebih cerdas, kesadaran deployment, triase isu yang benar-benar memahami apa yang penting."*
-
-TeamBalance sesuai langsung:
-
-- **Tim software** adalah pengguna eksplisit (tech lead engineering yang menjalankan sprint Jira Software).
-- Memberikan **konteks untuk ship dengan percaya diri**: distribusi beban kerja yang adil mengurangi bottleneck dan risiko sprint.
-- Merupakan aplikasi **Jira Software** (sprint, board, story points) — alat inti tim software.
-- Membantu **triase isu** (deteksi pekerjaan belum ditugaskan) dan **kepercayaan perencanaan** (deteksi overload sebelum komitmen sprint).
-
-Bukan Business Teams (tidak ada fokus marketing/sales/HR) dan bukan Specialized Industries (tidak ada alur kerja khusus vertikal).
-
-## 4. Bukti Integrasi Forge (yang menunjukkan penggunaan Forge nyata)
-
-Juri akan melihat:
-
-- `manifest.yml` dengan modul `jira:globalPage` + `resource` Custom UI + `function` resolver.
-- Penggunaan `@forge/bridge` `invoke()` + `requestJira()` di `static/`.
-- Penggunaan `@forge/api` `api.asUser().requestJira()` di fungsi `src/`.
-- Penyimpanan `@forge/kvs` untuk kapasitas/pengaturan.
-- Scope granular (`read:jira-work`, `read:sprint:jira-software`, `read:jql:jira`, dll.).
-- Deployment via `forge deploy`; instalasi via tautan yang dihasilkan Forge.
-
-## 5. Kelayakan Bonus Prize (opsional)
-
-| Hadiah | Jalur TeamBalance | Status |
+| Persyaratan | Ketentuan | Status Codegeist-Aura |
 |---|---|---|
-| Best app with Teamwork Graph | Spike P2 — konsumsi TWG API untuk konteks "pekerjaan terkait" | Opsional, belum terverifikasi |
-| Best Agents (Rovo) | Tidak direncanakan | Di luar cakupan |
-| Best app with Atlassian MCP | Tidak direncanakan | Di luar cakupan |
-| Best Marketplace published | Memerlukan listing Marketplace — proses berat | Kemungkinan dilewati; tautan instalasi sudah cukup |
+| Platform | Aplikasi harus dibangun menggunakan Atlassian Forge | Terpenuhi pada level scaffold dan deployment development |
+| Integrasi Atlassian | Mengintegrasikan minimal satu produk atau kapabilitas Atlassian | Jira Global Page sudah dibuat; integrasi data workload belum selesai |
+| Kategori | Memilih satu kategori utama | Target: Apps for Software Teams |
+| Fungsionalitas | Dapat di-install dan diuji pada environment juri | Belum terpenuhi sepenuhnya; installation link untuk juri belum disiapkan |
+| Video demonstrasi | Video YouTube publik dengan durasi kurang dari 5 menit | Belum dibuat |
+| Materi submission | Seluruh materi berbahasa Inggris atau disertai terjemahan Inggris | Belum diverifikasi |
+| Instruksi pengujian | Menyediakan instruksi konfigurasi dan penggunaan untuk juri | Dokumentasi internal tersedia; instruksi final submission belum disiapkan |
+| Deskripsi proyek | Menjelaskan fitur, fungsi, dan teknologi yang digunakan | Belum final |
+| Orisinalitas | Karya harus memenuhi ketentuan kepemilikan dan hak kekayaan intelektual | Perlu pemeriksaan akhir |
+| Kesiapan aplikasi | Aplikasi harus berjalan konsisten sesuai demonstrasi dan deskripsi | Belum terpenuhi; fitur workload masih dalam pengembangan |
 
-Kelayakan hadiah inti **tidak** memerlukan bonus apa pun — integrasi Forge + Jira sudah memadai.
+Status di atas membedakan keberhasilan teknis awal dari pemenuhan persyaratan submission. Deployment development tidak otomatis berarti aplikasi siap diuji oleh juri.
 
-## 6. Checklist Hasil Pengumpulan
+## 2. Jadwal Kompetisi
 
-- [ ] Aplikasi Forge berfungsi yang di-deploy ke produksi
-- [ ] Tautan instalasi (tautan `forge install` / shareable Forge)
-- [ ] Repo GitHub publik dengan README + docs + source code
-- [ ] Dokumentasi bahasa Inggris (README.md + docs/*)
-- [ ] Video demo YouTube < 5 menit, tautan publik/unlisted
-- [ ] Formulir pengumpulan Devpost terisi (deskripsi proyek, kategori, tautan, video)
-- [ ] Tidak ada rahasia/kredensial di repo (verifikasi dengan secret scan sebelum publik)
+| Peristiwa | Jadwal |
+|---|---|
+| Periode registrasi | 27 Oktober – 22 Desember 2026 |
+| Deadline submission | 22 Desember 2026, 12:00 PM PST |
+| Periode penjurian | 5 Januari – 3 Februari 2027 |
+| Pengumuman pemenang | Sekitar 15 Februari 2027 |
 
-## 7. Catatan & Kewaspadaan Kepatuhan
+Sumber jadwal: https://codegeist2026.devpost.com/rules
 
-- **Khusus Forge**: semua komputasi berjalan di Atlassian Forge; tidak ada backend eksternal — selaras dengan persyaratan platform Forge.
-- **Tanpa klaim palsu**: dokumen hanya mendeskripsikan perilaku API terverifikasi; cadangan estimasi jujur tentang keterbatasannya.
-- **Aplikasi baca-saja**: tidak ada penulisan Jira — mengurangi risiko izin dan menyederhanakan tinjauan keamanan.
-- **Penggunaan LLM**: tidak ada di MVP — Codegeist secara eksplisit menyatakan Forge LLM opsional.
-- **Aturan aplikasi existing**: TeamBalance adalah kode baru di workspace ini; tidak ada kode IRIS yang digunakan ulang (sesuai aturan proyek).
+Deadline harus diperlakukan sebagai batas akhir. Tim perlu menyelesaikan implementasi, pengujian, video, dan materi submission sebelum tanggal tersebut.
 
-## 8. Sumber Resmi Terverifikasi
+## 3. Kategori yang Dipilih
 
-- Beranda & rules Codegeist 2026 (devpost.com) — via konten resmi terindeks pencarian; disarankan cek manual ulang.
-- Dokumentasi platform Forge: developer.atlassian.com/platform/forge/
-- Custom UI + bridge: developer.atlassian.com/platform/forge/ (panduan Custom UI)
-- Type-safety resolver: developer.atlassian.com/platform/forge/runtime-reference/forge-resolver/
-- Scope granular Jira Software: developer.atlassian.com/cloud/jira/software/scopes-for-oauth-2-3LO-and-forge-apps/
-- Endpoint Agile REST API sprint: developer.atlassian.com/cloud/jira/software/rest/api-group-sprint/
+**Target kategori: Apps for Software Teams**
+
+Kategori ini ditujukan untuk aplikasi yang membantu tim pengembangan perangkat lunak memperoleh konteks yang lebih baik dalam proses pengembangan dan pengiriman software.
+
+Codegeist-Aura ditujukan untuk engineering team lead yang menggunakan Jira Software.
+
+Kesesuaian konsep:
+
+- Membantu memahami distribusi workload anggota tim.
+- Mengidentifikasi anggota yang berpotensi mengalami overload.
+- Menampilkan pekerjaan yang belum ditugaskan.
+- Memberikan rekomendasi redistribusi pekerjaan berdasarkan kapasitas.
+- Menyediakan informasi pendukung keputusan perencanaan sprint.
+
+Kesesuaian konsep tidak otomatis membuktikan kelayakan aplikasi. Fitur tersebut harus benar-benar diimplementasikan, diuji, dan diperlihatkan dalam demonstrasi.
+
+## 4. Bukti Penggunaan Atlassian Forge
+
+Komponen teknis yang menjadi dasar integrasi:
+
+| Komponen | Lokasi | Status |
+|---|---|---|
+| Forge manifest | `manifest.yml` | Terimplementasi |
+| Jira Global Page | `manifest.yml` | Terimplementasi |
+| Forge Resolver | `src/index.ts` | Entry dan handler dasar tersedia |
+| Custom UI | `static/codegeist-aura/` | Scaffold frontend tersedia |
+| Forge Bridge | `static/codegeist-aura/src/services/bridge.ts` | Implementasi tersedia |
+| Forge API | Backend `src/` | Perlu verifikasi pemanggilan Jira API untuk fitur workload |
+| Forge KVS | `src/storage/settingsStore.ts` | Lapisan storage tersedia; runtime read/write belum diverifikasi sepenuhnya |
+| Jira workload retrieval | Backend | Belum diimplementasikan |
+| Deployment development | Forge CLI | Berhasil |
+| Instalasi development | Jira | Berhasil |
+
+Identitas aplikasi:
+
+    ari:cloud:ecosystem::app/cc5b2678-e6b4-4031-b6b3-87cd709baa3c
+
+Situs Jira development:
+
+    codegeist-aura.atlassian.net
+
+Keberadaan manifest, resolver, bridge, dan deployment menunjukkan penggunaan Forge secara nyata. Namun, implementasi integrasi data Jira tetap harus dibuktikan melalui fitur yang berjalan.
+
+Referensi dokumentasi:
+- https://developer.atlassian.com/platform/forge/
+- https://developer.atlassian.com/platform/forge/build-a-custom-ui-app-in-jira/
+- https://developer.atlassian.com/platform/forge/runtime-reference/forge-resolver/
+
+## 5. Persyaratan Teknis dan Keamanan
+
+Prinsip implementasi yang harus dipertahankan:
+
+- Gunakan Atlassian Forge sebagai platform aplikasi.
+- Gunakan permission minimum sesuai kebutuhan.
+- Pertahankan karakteristik aplikasi read-only terhadap data Jira.
+- Jangan menambahkan operasi yang mengubah issue, assignee, sprint, atau data Jira lainnya.
+- Jangan menyimpan token dan kredensial secara hardcoded.
+- Gunakan mekanisme autentikasi dan otorisasi Forge sesuai konteks pengguna.
+- Jangan mengirim data ke layanan eksternal tanpa peninjauan arsitektur dan kepatuhan.
+- Pastikan error dan keterbatasan data ditampilkan secara jelas.
+- Jangan menyatakan fitur telah berjalan apabila belum diuji.
+
+Permission yang saat ini tercantum pada manifest:
+
+- `read:jira-work`
+- `read:jira-user`
+- `read:jql:jira`
+- `read:issue-details:jira`
+- `read:sprint:jira-software`
+- `read:board-scope:jira-software`
+- `read:project:jira`
+
+Setiap penambahan permission harus memiliki alasan teknis dan melalui review sebelum diterapkan.
+
+Referensi:
+- https://developer.atlassian.com/platform/forge/
+- https://developer.atlassian.com/cloud/jira/software/scopes-for-oauth-2-3LO-and-forge-apps/
+
+## 6. Bonus Prize
+
+Bonus prize bersifat opsional dan tidak menggantikan persyaratan kategori utama.
+
+| Bonus Prize | Persyaratan Utama | Keputusan Proyek |
+|---|---|---|
+| Best Agents | Menggunakan modul Rovo Agent atau kapabilitas agent yang ditentukan aturan | Di luar scope saat ini |
+| Best app with Atlassian MCP | Mengekspos tools melalui Atlassian MCP menggunakan modul yang ditentukan | Di luar scope saat ini |
+| Best apps with Teamwork Graph integration | Menghubungkan atau menggunakan data melalui Teamwork Graph API | Belum direncanakan |
+| Best Marketplace published app | Dipublikasikan atau diajukan untuk listing Marketplace | Opsional; bukan target MVP |
+
+Jangan mengklaim kelayakan bonus prize tanpa implementasi dan bukti yang sesuai aturan resmi.
+
+Referensi lengkap:
+https://codegeist2026.devpost.com/rules
+
+## 7. Kriteria Penilaian
+
+Submission yang memenuhi persyaratan awal akan dinilai berdasarkan lima kriteria berikut:
+
+| Kriteria | Fokus Evaluasi | Implikasi untuk Codegeist-Aura |
+|---|---|---|
+| Technological Implementation | Implementasi nyata, berfungsi, dan tidak sekadar demo hardcoded | Integrasi Jira dan perhitungan workload harus berjalan |
+| Design | Pengalaman produk yang lengkap dan koheren | Dashboard harus mudah dipahami dan konsisten |
+| Potential Impact | Dampak nyata terhadap pengguna dan masalah yang diselesaikan | Tunjukkan bagaimana informasi workload membantu team lead |
+| Innovation / Idea | Kebaruan dan perbedaan solusi | Jelaskan nilai tambah analisis distribusi workload |
+| Presentation | Kejelasan demonstrasi dan penyampaian solusi | Video harus memperlihatkan alur aplikasi secara end-to-end |
+
+Kelima kriteria memiliki bobot yang sama menurut aturan kompetisi.
+
+Implikasi penting: aplikasi tidak cukup hanya memiliki tampilan menarik. Juri harus dapat mencoba fungsi utama dan melihat hasil yang sesuai dengan deskripsi serta video.
+
+## 8. Checklist Submission
+
+### A. Aplikasi
+
+- [ ] Fitur utama telah diimplementasikan.
+- [ ] Integrasi Jira telah diuji dengan data nyata.
+- [ ] Perhitungan workload dan kapasitas telah diverifikasi.
+- [ ] Deteksi overload telah diverifikasi.
+- [ ] Deteksi pekerjaan belum ditugaskan telah diverifikasi.
+- [ ] Rekomendasi redistribusi telah diuji.
+- [ ] Pengaturan kapasitas telah diuji.
+- [ ] Tidak ada operasi yang mengubah data Jira.
+- [ ] Aplikasi berhasil di-deploy ke environment yang sesuai.
+- [ ] Installation link untuk juri tersedia dan dapat digunakan.
+- [ ] Aplikasi dapat diuji sesuai instruksi submission.
+
+### B. Dokumentasi dan Materi
+
+- [ ] Deskripsi proyek final dalam bahasa Inggris.
+- [ ] Penjelasan penggunaan Atlassian Forge.
+- [ ] Instruksi instalasi dan konfigurasi untuk juri.
+- [ ] Instruksi pengujian fitur utama.
+- [ ] Video demonstrasi berdurasi kurang dari 5 menit.
+- [ ] Video diunggah ke YouTube dan dapat diakses publik.
+- [ ] Seluruh materi submission berbahasa Inggris atau memiliki terjemahan Inggris.
+- [ ] Tautan repository dan dokumentasi diperiksa jika disertakan.
+
+### C. Pemeriksaan Akhir
+
+- [ ] Pemeriksaan secret dan kredensial.
+- [ ] Pemeriksaan permission dan keamanan.
+- [ ] Pemeriksaan lisensi dependency dan aset.
+- [ ] Pemeriksaan kepemilikan serta orisinalitas proyek.
+- [ ] Semua tautan submission diuji.
+- [ ] Formulir Devpost lengkap.
+- [ ] Kategori dan bonus prize dipilih dengan benar.
+- [ ] Submission dikirim sebelum deadline.
+
+## 9. Risiko Kepatuhan
+
+| Risiko | Dampak | Mitigasi |
+|---|---|---|
+| Integrasi Jira belum selesai | Gagal memenuhi ekspektasi aplikasi fungsional | Prioritaskan alur data Jira end-to-end |
+| Installation link belum tersedia | Juri tidak dapat menguji aplikasi | Siapkan proses sharing aplikasi Forge |
+| Demo tidak sesuai implementasi | Mengurangi kredibilitas submission | Rekam berdasarkan versi aplikasi yang sudah diuji |
+| Materi tidak berbahasa Inggris | Tidak memenuhi persyaratan bahasa | Siapkan versi Inggris atau terjemahan |
+| Permission berlebihan | Risiko keamanan dan review | Gunakan scope minimum |
+| Secret masuk repository | Risiko keamanan dan pelanggaran | Lakukan pemeriksaan sebelum publikasi |
+| Klaim fitur tidak akurat | Ketidaksesuaian deskripsi dan aplikasi | Cocokkan dokumentasi dengan bukti aktual |
+| Keterlambatan submission | Kehilangan kesempatan mengikuti kompetisi | Selesaikan pekerjaan berdasarkan prioritas TASK.md |
+
+## 10. Orisinalitas dan Hak Kekayaan Intelektual
+
+Sebelum submission, pastikan:
+
+- Proyek memenuhi ketentuan karya asli dalam aturan kompetisi.
+- Seluruh anggota tim memahami dan menyetujui kepemilikan hasil pekerjaan.
+- Dependency dan aset pihak ketiga digunakan sesuai lisensinya.
+- Aset visual, ikon, font, dan materi demonstrasi tidak melanggar hak pihak lain.
+- Musik dan materi berhak cipta dalam video hanya digunakan jika memiliki izin yang diperlukan.
+- Tidak ada materi rahasia atau data pribadi yang tidak semestinya dimasukkan ke submission.
+
+Ketentuan kepemilikan dan lisensi harus diperiksa berdasarkan aturan resmi Codegeist.
+
+## 11. Sumber Resmi
+
+1. Codegeist 2026 - Homepage:
+   https://codegeist2026.devpost.com/
+
+2. Codegeist 2026 - Official Rules:
+   https://codegeist2026.devpost.com/rules
+
+3. Atlassian Forge:
+   https://developer.atlassian.com/platform/forge/
+
+4. Build a Custom UI App in Jira:
+   https://developer.atlassian.com/platform/forge/build-a-custom-ui-app-in-jira/
+
+5. Forge Resolver:
+   https://developer.atlassian.com/platform/forge/runtime-reference/forge-resolver/
+
+6. Jira Software Scopes:
+   https://developer.atlassian.com/cloud/jira/software/scopes-for-oauth-2-3LO-and-forge-apps/
+
+7. Jira Software Agile REST API:
+   https://developer.atlassian.com/cloud/jira/software/rest/api-group-sprint/
+
+8. Sharing Forge Apps:
+   https://developer.atlassian.com/platform/forge/distribute-your-apps/#start-sharing-your-app
+
+## 12. Dokumen Terkait
+
+- [README](../README.md)
+- [Requirements](REQUIREMENTS.md)
+- [Architecture](ARCHITECTURE.md)
+- [Specification](SPECIFICATION.md)
+- [Task](TASK.md)
+- [Context](CONTEXT.md)
+- [Team](TEAM.md)
+- [Setup](SETUP.md)
+- [Decisions](DECISIONS.md)
+- [Agent Instructions](../AGENT.md)

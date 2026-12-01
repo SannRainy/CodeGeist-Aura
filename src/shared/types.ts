@@ -1,6 +1,6 @@
 /**
  * Tipe yang dibagikan antara backend Forge (src/) dan frontend Custom UI
- * (static/teambalance/). File ini harus tetap bebas dari impor Forge/React
+ * (static/codegeist-aura/). File ini harus tetap bebas dari impor Forge/React
  * agar dapat diuji dan dipakai di kedua sisi.
  * Lihat docs/ARCHITECTURE.md bagian "Komponen".
  */

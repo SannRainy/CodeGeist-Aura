@@ -5,9 +5,9 @@ export default tseslint.config(
   {
     ignores: [
       'node_modules/**',
-      'static/teambalance/node_modules/**',
-      'static/teambalance/build/**',
-      'static/teambalance/dist/**',
+      'static/codegeist-aura/node_modules/**',
+      'static/codegeist-aura/build/**',
+      'static/codegeist-aura/dist/**',
       'coverage/**',
       '.forge/**',
     ],
