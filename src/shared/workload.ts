@@ -29,13 +29,20 @@ export interface MemberWorkload {
   issuesMissingEstimate: number;
   /** Issue keys untuk traceability. */
   issueKeys: string[];
+  /** Record issue lengkap yang membentuk workload anggota ini (Stage 4 evidence). */
+  issues: JiraIssueRecord[];
   /** Kapasitas efektif yang dipakai (configured atau suggested). */
   capacity: number | null;
   /** true jika kapasitas berasal dari input pengguna (KVS). */
   capacityConfigured: boolean;
   /** true jika kapasitas adalah nilai saran pembagian merata. */
   capacityIsSuggested: boolean;
-  /** null jika kapasitas tidak valid — jangan tampilkan sebagai angka. */
+  /**
+   * Utilisasi presisi penuh (workload/capacity*100, tidak dibulatkan).
+   * Dipakai untuk klasifikasi — pembulatan hanya untuk tampilan.
+   */
+  utilizationExact: number | null;
+  /** Utilisasi dibulatkan 1 desimal untuk tampilan; null jika kapasitas tidak valid. */
   utilizationPercent: number | null;
 }
 
@@ -123,7 +130,7 @@ function resolveEstimationMode(
 }
 
 /** Nilai estimasi satu issue dalam unit mode — null jika tidak tersedia. */
-function issueEstimate(
+export function issueEstimate(
   issue: JiraIssueRecord,
   mode: EstimationMode,
 ): number | null {
@@ -189,6 +196,7 @@ export function buildWorkloadReport(
       issueCount: number;
       issuesMissingEstimate: number;
       issueKeys: string[];
+      issues: JiraIssueRecord[];
     }
   >();
 
@@ -204,6 +212,7 @@ export function buildWorkloadReport(
         issueCount: 0,
         issuesMissingEstimate: 0,
         issueKeys: [],
+        issues: [],
       };
       byMember.set(assignee.accountId, entry);
     }
@@ -215,6 +224,7 @@ export function buildWorkloadReport(
     }
     entry.issueCount += 1;
     entry.issueKeys.push(issue.key);
+    entry.issues.push(issue);
   }
 
   const totalWorkload = round1(
@@ -242,8 +252,10 @@ export function buildWorkloadReport(
         capacityIsSuggested = true;
       }
 
-      const utilizationPercent = calculateUtilizationPercent(
-        round1(m.workload),
+      // Presisi penuh dari workload mentah — klasifikasi Stage 4
+      // tidak boleh bergantung pada nilai yang sudah dibulatkan.
+      const utilizationExact = calculateUtilizationPercent(
+        m.workload,
         capacity,
       );
 
@@ -255,11 +267,13 @@ export function buildWorkloadReport(
         issueCount: m.issueCount,
         issuesMissingEstimate: m.issuesMissingEstimate,
         issueKeys: m.issueKeys,
+        issues: m.issues,
         capacity,
         capacityConfigured,
         capacityIsSuggested,
+        utilizationExact,
         utilizationPercent:
-          utilizationPercent === null ? null : round1(utilizationPercent),
+          utilizationExact === null ? null : round1(utilizationExact),
       };
     })
     .sort(

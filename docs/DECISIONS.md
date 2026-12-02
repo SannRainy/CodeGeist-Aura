@@ -417,6 +417,39 @@ Jumlah dan hasil pengujian harus diperbarui berdasarkan eksekusi terbaru setelah
 
 ---
 
+## ADR-011: Klasifikasi Utilisasi, Kapasitas Saran, dan URL Issue (Stage 4)
+
+**Status:** Decided — Approved by project owner (Stage 4)
+
+### Konteks
+
+Stage 4 mengubah `WorkloadReport` menjadi analisis yang dapat ditindaklanjuti. Beberapa aturan bisnis tidak tertutup secara eksplisit di dokumen sebelumnya dan telah disetujui pemilik proyek.
+
+### Keputusan
+
+1. **Klasifikasi utilisasi.** `on-track` <80%, `watch` 80–<100%, `overloaded` ≥100%, dan **`unknown`** ketika utilisasi tidak tersedia (`utilizationExact === null`, mis. kapasitas ≤0). `unknown` bukan `on-track` — tidak boleh menyiratkan kondisi aman ketika data tidak valid.
+2. **Threshold.** Diambil dari `settings.thresholds`; nilai invalid (non-finite, negatif, atau `overload <= watch`) di-sanitize ke `DEFAULT_CLASSIFICATION_THRESHOLDS` (80/100) agar tidak menghasilkan klasifikasi keliru.
+3. **Kapasitas saran.** Klasifikasi tetap dihitung dari kapasitas saran tetapi wajib ditandai (`classificationIsSuggested` + label "· saran") — bukan overload aktual terkonfirmasi.
+4. **Cakupan unassigned.** Hanya issue unfinished (`isIssueEligible`) dalam sprint terpilih — tidak mengambil project backlog.
+5. **URL issue.** Diturunkan dari `self` link response Jira. Self link situs (`*.atlassian.net`) → origin dari self; self link gateway Forge (`api.atlassian.com/ex/jira/{cloudId}/...`, ditemukan saat verifikasi live v3.2.0) → origin dari `siteUrl` yang berasal dari `view.getContext()` Forge dan divalidasi ulang backend (https + `*.atlassian.net`, tanpa kredensial/port). Semua bentuk tetap memerlukan pola path endpoint issue + kecocokan id, ditambah fallback `browseUrlFromSite` (origin tepercaya + pola issue key Jira) ketika self link tidak dapat ditafsirkan. Tanpa `siteUrl` valid → tanpa link, bukan tautan palsu. Navigasi UI memakai `router.open({target: Issue})` native Forge. URL tidak pernah dibentuk dari issue key di frontend. Tidak ada API call atau Forge scope baru.
+6. **Presisi utilisasi untuk klasifikasi.** Klasifikasi memakai `utilizationExact` (workload/capacity tanpa pembulatan); `utilizationPercent` tetap dibulatkan 1 desimal khusus tampilan UI. Koreksi audit Stage 4.
+7. **Batas Stage 4/5.** Stage 4 tidak mencakup rekomendasi redistribusi; algoritma greedy tetap Tahap 5.
+
+### Alasan
+
+- Menghindari kesimpulan overload yang tidak berdasar data valid.
+- Menjaga transparansi antara kapasitas aktual dan kapasitas estimasi.
+- Mematuhi prinsip read-only dan minimisasi scope Forge.
+- Memisahkan deteksi dari rekomendasi sesuai `docs/TASK.md`.
+
+### Konsekuensi
+
+- `classifyUtilization` di `calculations.ts` mempertahankan semantik Stage 3 (null → `on-track`); pemetaan null → `unknown` dilakukan di `analysis.ts`.
+- `JiraIssueRecord` memiliki `browseUrl?` opsional; UI harus menangani ketiadaannya.
+- `MemberWorkload` membawa `issues` (record lengkap) untuk evidence tanpa fetch tambahan, dan `utilizationExact` untuk klasifikasi presisi.
+
+---
+
 ## 11. Keputusan Umum yang Berlaku
 
 Selain ADR di atas, seluruh pengembangan mengikuti prinsip berikut:

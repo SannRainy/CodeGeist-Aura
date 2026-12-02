@@ -14,7 +14,7 @@ import {
   getSprints,
   getStoryPointsField,
 } from './services/jiraService';
-import { getSprintWorkload } from './services/workloadService';
+import { getSprintAnalysis, getSprintWorkload } from './services/workloadService';
 
 /**
  * Entry point fungsi Forge — diekspos via modul `function` di manifest.yml.
@@ -62,10 +62,24 @@ resolver.define('getSprints', async (req: { payload: { boardId: number; states?:
   return getSprints(createUserJiraClient(), req.payload.boardId, req.payload.states);
 });
 
+/** Ambil siteUrl opsional dari payload (divalidasi ulang di mapper). */
+function payloadSiteUrl(payload: unknown): string | undefined {
+  if (payload && typeof payload === 'object') {
+    const value = (payload as { siteUrl?: unknown }).siteUrl;
+    if (typeof value === 'string' && value.length > 0) return value;
+  }
+  return undefined;
+}
+
 /** Issue dalam sprint + metadata kelengkapan pagination. */
-resolver.define('getSprintIssues', async (req: { payload: { sprintId: number } }) => {
-  return getSprintIssues(createUserJiraClient(), req.payload.sprintId, createKvsFieldCache());
-});
+resolver.define(
+  'getSprintIssues',
+  async (req: { payload: { sprintId: number; siteUrl?: string } }) => {
+    return getSprintIssues(createUserJiraClient(), req.payload.sprintId, createKvsFieldCache(), {
+      siteUrl: payloadSiteUrl(req.payload),
+    });
+  },
+);
 
 /** Deteksi field Story Points (cached 24 jam di KVS). */
 resolver.define('getStoryPointsField', async () => {
@@ -78,10 +92,26 @@ resolver.define('getStoryPointsField', async () => {
  */
 resolver.define(
   'getSprintWorkload',
-  async (req: { payload: { sprintId: number } }) => {
+  async (req: { payload: { sprintId: number; siteUrl?: string } }) => {
     return getSprintWorkload(createUserJiraClient(), req.payload.sprintId, {
       fieldCache: createKvsFieldCache(),
       loadSettings,
+      siteUrl: payloadSiteUrl(req.payload),
+    });
+  },
+);
+
+/**
+ * Sprint analysis untuk sebuah sprint (Stage 4): workload + klasifikasi
+ * utilisasi + evidence issue + detail unassigned. Read-only.
+ */
+resolver.define(
+  'getSprintAnalysis',
+  async (req: { payload: { sprintId: number; siteUrl?: string } }) => {
+    return getSprintAnalysis(createUserJiraClient(), req.payload.sprintId, {
+      fieldCache: createKvsFieldCache(),
+      loadSettings,
+      siteUrl: payloadSiteUrl(req.payload),
     });
   },
 );

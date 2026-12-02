@@ -92,8 +92,9 @@ Prinsip dan batasan proyek mengacu pada [ARCHITECTURE.md](ARCHITECTURE.md), [REQ
 - [x] Anggota, issue, workload, kapasitas, utilisasi, mode estimasi dalam hasil — **bukti**: tipe `WorkloadReport`/`MemberWorkload` di `workload.ts`
 - [x] Unit test mode estimasi, fallback, kapasitas, utilisasi — **bukti**: `tests/workload.test.ts` 18 + `workloadService.test.ts` 5, total suite 98/98 PASS
 - [x] Scope `storage:app` ditambahkan ke `manifest.yml` — memperbaiki error live `Request principal is not authorized to use storage resource` pada `loadSettings`/KVS; error storage kini `ServiceResult code:'storage-error'` (bukan throw mentah) — **bukti**: manifest.yml, `jiraTypes.ts`, `jiraErrors.ts`, `workloadService.ts`; verifikasi live menunggu redeploy + upgrade instalasi
-- [ ] Catat hasil perhitungan sprint uji di `CONTEXT.md` — **menunggu deploy + sprint uji nyata**
-- [ ] Verifikasi live `getSprintWorkload` di Jira — menunggu redeploy
+- [x] Reset kapasitas manual → kembali ke kapasitas saran — **bukti**: `removeCapacityOverride` di `src/shared/settingsOps.ts` (pure, immutable) + tombol "Reset ke Kapasitas Saran" di `WorkloadPanel` (hanya tampil jika `capacityConfigured`); setelah reset label kembali `saran` dan klasifikasi bertanda `classificationIsSuggested`; `tests/settingsOps.test.ts` 6 test termasuk fallback ke suggested
+- [x] Catat hasil perhitungan sprint uji di `CONTEXT.md` — **dikonfirmasi owner: Stage 3 terverifikasi live**
+- [x] Verifikasi live `getSprintWorkload` di Jira — **dikonfirmasi owner setelah deploy v3.0.0 + `forge install --upgrade`**
 
 **Aturan perhitungan:** satu laporan tidak boleh mencampur Story Points, waktu, dan jumlah issue sebagai satuan workload yang sama — ditegakkan oleh resolusi mode tunggal per laporan (`estimationMode`); issue tanpa nilai pada mode aktif dihitung 0 + flag `issuesMissingEstimate`, bukan fallback diam-diam ke satuan lain.
 
@@ -101,17 +102,26 @@ Prinsip dan batasan proyek mengacu pada [ARCHITECTURE.md](ARCHITECTURE.md), [REQ
 
 ## Tahap 4 — Overload & Unassigned Work Detection
 
-- [ ] Deteksi anggota dengan utilisasi yang mencapai atau melewati ambang overload.
-- [ ] Gunakan ambang awal 100% dan dukung konfigurasi ambang.
-- [ ] Tampilkan daftar issue yang menjadi penyebab overload setiap anggota.
-- [ ] Deteksi issue belum selesai yang tidak memiliki assignee dalam cakupan proyek atau sprint.
-- [ ] Sertakan issue key, prioritas, estimasi, dan tautan Jira pada daftar unassigned.
-- [ ] Tampilkan satuan dan sumber estimasi agar angka workload dapat ditelusuri.
-- [ ] Bedakan kondisi overload, mendekati kapasitas, dan masih memiliki kapasitas.
-- [ ] Tambahkan unit test untuk ambang batas dan kondisi tanpa assignee.
-- [ ] Catat hasil pengujian dan bukti tampilan di `CONTEXT.md`.
+> Status: **diimplementasikan & teruji via unit test — verifikasi live
+> menunggu deploy**. Analisis murni di `src/shared/analysis.ts`,
+> orkestrasi reuse `workloadService.ts` (`getSprintAnalysis`, satu fetch
+> issue per request), resolver `getSprintAnalysis`, UI `WorkloadPanel`
+> (badge klasifikasi + evidence + section unassigned).
 
-**Kriteria keluar:** overload dan unassigned work dapat ditelusuri kembali ke issue Jira yang menjadi sumbernya.
+- [x] Deteksi anggota dengan utilisasi yang mencapai atau melewati ambang overload — **bukti**: `classifyMember` di `analysis.ts`; `utilizationPercent >= overloadPercent` → `overloaded`; `overloadedCount` di `SprintAnalysis`
+- [x] Gunakan ambang awal 100% dan dukung konfigurasi ambang — **bukti**: `settings.thresholds` diteruskan ke `buildSprintAnalysis`; `sanitizeThresholds` fallback ke `DEFAULT_CLASSIFICATION_THRESHOLDS` (80/100) jika invalid; ambang tampil di UI
+- [x] Tampilkan daftar issue yang menjadi penyebab overload setiap anggota — **bukti**: `MemberAnalysis.evidence` (`IssueEvidence`: key, summary, status, priority, assignee, estimasi+unit, browseUrl); UI `<details>` "Evidence" per anggota
+- [x] Deteksi issue belum selesai yang tidak memiliki assignee dalam cakupan proyek atau sprint — **bukti**: `unassignedIssues` dari `WorkloadReport` (aturan `isIssueEligible` Stage 3: unfinished saja, sprint terpilih — bukan backlog proyek, sesuai keputusan owner)
+- [x] Sertakan issue key, prioritas, estimasi, dan tautan Jira pada daftar unassigned — **bukti**: `IssueEvidence` + `browseUrl` diturunkan dari `self` link via `browseUrlFromSelf` di `jiraMapping.ts`; validasi https, host tepercaya `*.atlassian.net` atau gateway `api.atlassian.com/ex/jira/{cloudId}` + `siteUrl` dari `view.getContext()` (dikirim via payload resolver, divalidasi ulang backend), tanpa kredensial/port, path issue + id cocok; tanpa self valid → fallback `browseUrlFromSite` (siteUrl tepercaya + pola issue key) atau teks biasa. Koreksi live: self link Forge berupa gateway → `siteUrl` diteruskan frontend→resolver→mapper; navigasi memakai `router.open({target: Issue})` native Forge (anchor href tetap sebagai fallback); tautan dirender di tabel Issue Sprint, Evidence, dan Unassigned via `IssueLink` (`rel="noopener noreferrer"`)
+- [x] Tampilkan satuan dan sumber estimasi agar angka workload dapat ditelusuri — **bukti**: `estimateUnit` per evidence + baris mode/sumber estimasi di panel
+- [x] Bedakan kondisi overload, mendekati kapasitas, dan masih memiliki kapasitas — **bukti**: `MemberClassification` = `on-track`/`watch`/`overloaded`/`unknown`; `unknown` untuk utilisasi null (kapasitas tidak valid); klasifikasi dari kapasitas saran ditandai `classificationIsSuggested` + badge "· saran"
+- [x] Tambahkan unit test untuk ambang batas dan kondisi tanpa assignee — **bukti**: `tests/analysis.test.ts` 61 test (batas 79.99/80/99.99/100/>100 + regresi presisi 79.96/80/99.96/100/100.04 via `utilizationExact`, threshold custom/invalid, evidence, unassigned, determinisme, browseUrl positif/negatif termasuk jalur gateway + siteUrl + fallback key); suite total 166/166 PASS
+- [ ] Catat hasil pengujian dan bukti tampilan di `CONTEXT.md` — **unit test dicatat; bukti tampilan menunggu verifikasi live**
+- [ ] Verifikasi live `getSprintAnalysis` di Jira — menunggu deploy
+
+**Aturan bisnis Stage 4 (disetujui owner):** utilisasi null → `unknown`, bukan `on-track`; klasifikasi dari kapasitas saran tetap dihitung tetapi wajib bertanda "· saran" (bukan overload terkonfirmasi); unassigned dibatasi issue unfinished dalam sprint terpilih; URL issue diturunkan dari `self` link tanpa API call/scope baru; klasifikasi memakai utilisasi presisi penuh (`utilizationExact`), pembulatan hanya untuk tampilan; tidak ada rekomendasi redistribusi (itu Tahap 5).
+
+**Kriteria keluar:** overload dan unassigned work dapat ditelusuri kembali ke issue Jira yang menjadi sumbernya — **parsial: tertelusur via `browseUrl` + evidence; menunggu verifikasi live**.
 
 ## Tahap 5 — Deterministic Work Redistribution Recommendations
 

@@ -253,6 +253,11 @@ body {
   background: var(--color-neutral-100);
 }
 
+.btn-reset {
+  margin-left: 6px;
+  color: var(--color-warning);
+}
+
 .table-wrap {
   overflow-x: auto;
   margin-top: 8px;
@@ -338,6 +343,77 @@ body {
 .util-bar-fill {
   height: 100%;
   background: var(--color-brand);
+}
+
+.badge-classification {
+  font-size: 10px;
+  font-weight: 600;
+  border-radius: 8px;
+  padding: 2px 8px;
+  white-space: nowrap;
+}
+
+.badge-on-track {
+  color: var(--color-success);
+  background: #e3fcef;
+}
+
+.badge-watch {
+  color: var(--color-warning);
+  background: #fffae6;
+}
+
+.badge-overloaded {
+  color: var(--color-danger);
+  background: #ffebe6;
+}
+
+.badge-unknown {
+  color: var(--color-neutral-700);
+  background: var(--color-neutral-100);
+}
+
+.evidence-row td {
+  background: var(--color-neutral-50);
+  padding-top: 0;
+}
+
+.evidence-row details summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--color-neutral-700);
+  padding: 4px 0;
+}
+
+.evidence-list {
+  list-style: none;
+  margin: 4px 0 8px;
+  padding: 0;
+  font-size: 13px;
+}
+
+.evidence-list li {
+  padding: 2px 0;
+}
+
+.evidence-list a {
+  color: var(--color-brand);
+  text-decoration: none;
+}
+
+.evidence-list a:hover {
+  text-decoration: underline;
+}
+
+.unassigned-section {
+  margin-top: 16px;
+  border-top: 1px solid var(--color-neutral-200);
+  padding-top: 12px;
+}
+
+.unassigned-section h3 {
+  margin: 0 0 4px;
+  font-size: 15px;
 }
 
 @media (max-width: 900px) {

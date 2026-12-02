@@ -1,14 +1,18 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   getSettings,
-  getSprintWorkload,
+  getSprintAnalysis,
   setSettings,
 } from '../services/bridge';
 import { classifyServiceError } from '../../../../src/shared/jiraErrors';
 import {
-  ESTIMATION_UNIT_LABEL,
-  type WorkloadReport,
-} from '../../../../src/shared/workload';
+  CLASSIFICATION_LABEL,
+  type IssueEvidence,
+  type MemberClassification,
+  type SprintAnalysis,
+} from '../../../../src/shared/analysis';
+import { ESTIMATION_UNIT_LABEL } from '../../../../src/shared/workload';
+import { removeCapacityOverride } from '../../../../src/shared/settingsOps';
 import type { ServiceError } from '../../../../src/shared/jiraTypes';
 import type { AppSettings } from '../../../../src/shared/types';
 
@@ -33,13 +37,64 @@ function formatWorkload(value: number, unit: string): string {
   return `${Number.isInteger(rounded) ? rounded : rounded.toFixed(1)} ${unit}`;
 }
 
+function formatEstimate(e: IssueEvidence): string {
+  if (e.estimateValue === null) return 'tanpa estimasi';
+  const v = Math.round(e.estimateValue * 10) / 10;
+  return `${Number.isInteger(v) ? v : v.toFixed(1)} ${e.estimateUnit}`;
+}
+
+function ClassificationBadge({
+  classification,
+  suggested,
+}: {
+  classification: MemberClassification;
+  suggested: boolean;
+}) {
+  const label = CLASSIFICATION_LABEL[classification];
+  const title = suggested
+    ? `${label} — dihitung dari kapasitas saran (belum dikonfirmasi manual)`
+    : label;
+  return (
+    <span
+      className={`badge-classification badge-${classification}`}
+      title={title}
+    >
+      {suggested ? `${label} · saran` : label}
+    </span>
+  );
+}
+
+import IssueLink from './IssueLink';
+
+function EvidenceList({ issues }: { issues: IssueEvidence[] }) {
+  if (issues.length === 0) {
+    return <p className="muted">Tidak ada issue unfinished yang berkontribusi.</p>;
+  }
+  return (
+    <ul className="evidence-list">
+      {issues.map((issue) => (
+        <li key={issue.key}>
+          <IssueLink issueKey={issue.key} browseUrl={issue.browseUrl} />{' '}
+          <span className="muted">
+            {issue.summary}
+            {issue.status ? ` · ${issue.status}` : ''}
+            {issue.priority ? ` · ${issue.priority}` : ''}
+            {` · ${formatEstimate(issue)}`}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /**
- * Panel beban kerja anggota untuk sprint terpilih (Stage 3).
- * Menampilkan workload per anggota, kapasitas (configured/suggested),
- * dan utilisasi — plus editor kapasitas yang persist ke Forge KVS.
+ * Panel analisis beban kerja anggota untuk sprint terpilih (Stage 3+4).
+ * Menampilkan workload, kapasitas (configured/suggested), utilisasi,
+ * klasifikasi, evidence issue, dan issue belum ditugaskan — plus editor
+ * kapasitas yang persist ke Forge KVS.
  */
 export default function WorkloadPanel({ sprintId }: { sprintId: number }) {
-  const [report, setReport] = useState<LoadState<WorkloadReport>>({
+  const [report, setReport] = useState<LoadState<SprintAnalysis>>({
     status: 'loading',
   });
   const [capacityDrafts, setCapacityDrafts] = useState<
@@ -50,7 +105,7 @@ export default function WorkloadPanel({ sprintId }: { sprintId: number }) {
 
   const load = useCallback(async () => {
     setReport({ status: 'loading' });
-    const result = await getSprintWorkload(sprintId);
+    const result = await getSprintAnalysis(sprintId);
     if (result.ok) {
       setReport({ status: 'ok', data: result.data });
       const drafts: Record<string, string> = {};
@@ -108,10 +163,30 @@ export default function WorkloadPanel({ sprintId }: { sprintId: number }) {
     [capacityDrafts, report, sprintId, load],
   );
 
+  const resetCapacity = useCallback(
+    async (accountId: string) => {
+      setSaveError(null);
+      setSavingKey(accountId);
+      try {
+        const settings: AppSettings = await getSettings();
+        const next = removeCapacityOverride(settings, sprintId, accountId);
+        await setSettings(next);
+        await load();
+      } catch (err) {
+        setSaveError(
+          `Gagal menghapus kapasitas manual: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      } finally {
+        setSavingKey(null);
+      }
+    },
+    [sprintId, load],
+  );
+
   if (report.status === 'loading') {
     return (
       <section className="card">
-        <h2>Beban Kerja Anggota</h2>
+        <h2>Analisis Beban Kerja</h2>
         <p className="muted">Menghitung workload sprint…</p>
       </section>
     );
@@ -119,7 +194,7 @@ export default function WorkloadPanel({ sprintId }: { sprintId: number }) {
   if (report.status === 'error') {
     return (
       <section className="card">
-        <h2>Beban Kerja Anggota</h2>
+        <h2>Analisis Beban Kerja</h2>
         <ErrorBanner error={report.error} />
       </section>
     );
@@ -130,7 +205,7 @@ export default function WorkloadPanel({ sprintId }: { sprintId: number }) {
 
   return (
     <section className="card">
-      <h2>Beban Kerja Anggota</h2>
+      <h2>Analisis Beban Kerja</h2>
       {!data.complete && (
         <div className="state-banner banner-warning" role="alert">
           <strong>Data tidak lengkap</strong>
@@ -149,6 +224,8 @@ export default function WorkloadPanel({ sprintId }: { sprintId: number }) {
         {' · '}Total: {formatWorkload(data.totals.workload, unit)} ·{' '}
         {data.totals.memberCount} anggota ·{' '}
         {data.totals.unassignedCount} issue belum ditugaskan
+        {' · '}Ambang watch ≥{data.thresholdsUsed.watchPercent}% ·
+        overloaded ≥{data.thresholdsUsed.overloadPercent}%
       </p>
 
       {data.members.length === 0 ? (
@@ -168,6 +245,7 @@ export default function WorkloadPanel({ sprintId }: { sprintId: number }) {
                 <th>Workload</th>
                 <th>Kapasitas</th>
                 <th>Utilisasi</th>
+                <th>Klasifikasi</th>
               </tr>
             </thead>
             <tbody>
@@ -223,6 +301,16 @@ export default function WorkloadPanel({ sprintId }: { sprintId: number }) {
                           >
                             {savingKey === m.accountId ? '…' : 'Simpan'}
                           </button>
+                          {m.capacityConfigured && (
+                            <button
+                              className="btn-secondary btn-reset"
+                              disabled={savingKey === m.accountId}
+                              title="Hapus kapasitas manual — kembali ke kapasitas saran"
+                              onClick={() => void resetCapacity(m.accountId)}
+                            >
+                              Reset ke Kapasitas Saran
+                            </button>
+                          )}
                         </div>
                       </>
                     )}
@@ -244,12 +332,55 @@ export default function WorkloadPanel({ sprintId }: { sprintId: number }) {
                       </>
                     )}
                   </td>
+                  <td>
+                    <ClassificationBadge
+                      classification={m.classification}
+                      suggested={m.classificationIsSuggested}
+                    />
+                  </td>
                 </tr>
               ))}
+              {data.members.map((m) =>
+                m.evidence.length > 0 ? (
+                  <tr key={`${m.accountId}-evidence`} className="evidence-row">
+                    <td colSpan={6}>
+                      <details>
+                        <summary>
+                          Evidence — {m.displayName} ({m.evidence.length} issue)
+                        </summary>
+                        <EvidenceList issues={m.evidence} />
+                      </details>
+                    </td>
+                  </tr>
+                ) : null,
+              )}
             </tbody>
           </table>
         </div>
       )}
+
+      {data.unassignedIssues.length > 0 && (
+        <div className="unassigned-section">
+          <h3>Issue Belum Ditugaskan ({data.unassignedIssues.length})</h3>
+          <p className="muted">
+            Issue unfinished dalam sprint ini yang belum memiliki assignee.
+          </p>
+          <ul className="evidence-list">
+            {data.unassignedIssues.map((issue) => (
+              <li key={issue.key}>
+                <IssueLink issueKey={issue.key} browseUrl={issue.browseUrl} />{' '}
+                <span className="muted">
+                  {issue.summary}
+                  {issue.status ? ` · ${issue.status}` : ''}
+                  {issue.priority ? ` · ${issue.priority}` : ''}
+                  {` · ${formatEstimate(issue)}`}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       {saveError && (
         <div className="state-banner banner-error" role="alert">
           {saveError}
@@ -257,7 +388,9 @@ export default function WorkloadPanel({ sprintId }: { sprintId: number }) {
       )}
       <p className="muted">
         Kapasitas disimpan per sprint melalui Forge KVS. Nilai &quot;saran&quot;{' '}
-        adalah pembagian merata beban — bukan kapasitas aktual.
+        adalah pembagian merata beban — klasifikasi berdasarkan kapasitas
+        saran ditandai &quot;· saran&quot; dan bukan overload terkonfirmasi.
+        Analisis bersifat read-only; tidak ada perubahan di Jira.
       </p>
     </section>
   );

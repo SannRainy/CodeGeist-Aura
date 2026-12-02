@@ -1,4 +1,4 @@
-import { invoke } from '@forge/bridge';
+import { invoke, view } from '@forge/bridge';
 import type {
   AppInfo,
   AppSettings,
@@ -12,6 +12,7 @@ import type {
   SprintState,
   StoryPointsFieldDetection,
 } from '../../../../src/shared/jiraTypes';
+import type { SprintAnalysis } from '../../../../src/shared/analysis';
 import type { WorkloadReport } from '../../../../src/shared/workload';
 
 /**
@@ -36,6 +37,21 @@ export async function setSettings(settings: AppSettings): Promise<void> {
   // invoke(key, payload) — argumen kedua LANGSUNG menjadi req.payload
   // di resolver, jangan dibungkus { payload: ... }.
   await invoke('setSettings', settings);
+}
+
+/**
+ * Origin situs Jira dari konteks Forge — di-cache karena konstan selama
+ * sesi. Dikirim ke resolver agar backend dapat membentuk browseUrl yang
+ * valid ketika self link Jira berupa gateway api.atlassian.com.
+ */
+let siteUrlPromise: Promise<string | undefined> | null = null;
+
+function getSiteUrl(): Promise<string | undefined> {
+  siteUrlPromise ??= view
+    .getContext()
+    .then((ctx) => (typeof ctx.siteUrl === 'string' ? ctx.siteUrl : undefined))
+    .catch(() => undefined);
+  return siteUrlPromise;
 }
 
 // ---------- Jira data acquisition ----------
@@ -65,9 +81,10 @@ export async function getSprints(
 export async function getSprintIssues(
   sprintId: number,
 ): Promise<ServiceResult<SprintIssuesData>> {
-  return (await invoke('getSprintIssues', { sprintId })) as ServiceResult<
-    SprintIssuesData
-  >;
+  return (await invoke('getSprintIssues', {
+    sprintId,
+    siteUrl: await getSiteUrl(),
+  })) as ServiceResult<SprintIssuesData>;
 }
 
 export async function getStoryPointsField(): Promise<
@@ -80,5 +97,18 @@ export async function getStoryPointsField(): Promise<
 export async function getSprintWorkload(
   sprintId: number,
 ): Promise<ServiceResult<WorkloadReport>> {
-  return (await invoke('getSprintWorkload', { sprintId })) as ServiceResult<WorkloadReport>;
+  return (await invoke('getSprintWorkload', {
+    sprintId,
+    siteUrl: await getSiteUrl(),
+  })) as ServiceResult<WorkloadReport>;
+}
+
+/** Analisis workload sprint: klasifikasi + evidence + unassigned (Stage 4). */
+export async function getSprintAnalysis(
+  sprintId: number,
+): Promise<ServiceResult<SprintAnalysis>> {
+  return (await invoke('getSprintAnalysis', {
+    sprintId,
+    siteUrl: await getSiteUrl(),
+  })) as ServiceResult<SprintAnalysis>;
 }

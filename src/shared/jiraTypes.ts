@@ -57,6 +57,8 @@ export interface JiraIssueRecord {
   originalEstimateSeconds: number | null;
   created?: string;
   updated?: string;
+  /** URL halaman issue Jira (diturunkan dari self link, tervalidasi). */
+  browseUrl?: string;
 }
 
 /** Hasil deteksi field Story Points dari metadata Jira. */

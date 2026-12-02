@@ -114,7 +114,105 @@ interface RawIssueFields {
 interface RawIssue {
   id?: string;
   key?: string;
+  /** Link REST API issue, mis. https://site.atlassian.net/rest/api/3/issue/10001 */
+  self?: string;
   fields?: RawIssueFields;
+}
+
+/**
+ * Host Jira Cloud tepercaya: situs selalu berada di bawah
+ * `*.atlassian.net`. Tidak ada hardcode domain situs tertentu.
+ */
+function isTrustedJiraHost(hostname: string): boolean {
+  return (
+    hostname === 'atlassian.net' || hostname.endsWith('.atlassian.net')
+  );
+}
+
+/** Origin tepercaya dari URL (harus https, host Jira, tanpa kredensial/port). */
+function trustedHttpsOrigin(rawUrl: string): string | undefined {
+  try {
+    const url = new URL(rawUrl);
+    if (url.protocol !== 'https:') return undefined;
+    if (url.username !== '' || url.password !== '' || url.port !== '') {
+      return undefined;
+    }
+    if (!isTrustedJiraHost(url.hostname)) return undefined;
+    return url.origin;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Self link Jira yang diterima via Forge `requestJira` dapat berupa
+ * gateway `https://api.atlassian.com/ex/jira/{cloudId}/rest/api/{v}/issue/{id}`
+ * — host gateway bukan situs Jira, jadi browse URL hanya dapat dibentuk
+ * jika origin situs tepercaya (`siteUrl` dari konteks Forge) diberikan.
+ */
+const SITE_ISSUE_PATH = /^\/rest\/api\/\d+\/issue\/(\d+)\/?$/;
+const GATEWAY_ISSUE_PATH =
+  /^\/ex\/jira\/[^/]+\/rest\/api\/\d+\/issue\/(\d+)\/?$/;
+
+/**
+ * Turunkan URL halaman browse issue dari self link Jira.
+ * Format tujuan: {origin}/browse/{key}.
+ *
+ * Validasi: protokol https, tanpa kredensial/port non-standar, pola path
+ * endpoint issue, dan id issue pada path harus cocok dengan id mapping.
+ * - Self berbasis situs (*.atlassian.net) → origin dari self itu sendiri.
+ * - Self gateway (api.atlassian.com) → origin dari `siteUrl` tepercaya.
+ * Mengembalikan undefined jika tidak valid — jangan pernah tautan palsu.
+ */
+export function browseUrlFromSelf(
+  self: string | undefined,
+  key: string,
+  id: string,
+  siteUrl?: string,
+): string | undefined {
+  if (!self) return undefined;
+  try {
+    const url = new URL(self);
+    if (url.protocol !== 'https:') return undefined;
+    if (url.username !== '' || url.password !== '' || url.port !== '') {
+      return undefined;
+    }
+
+    let origin: string | undefined;
+    if (isTrustedJiraHost(url.hostname)) {
+      const match = url.pathname.match(SITE_ISSUE_PATH);
+      if (match && match[1] === id) origin = url.origin;
+    } else if (url.hostname === 'api.atlassian.com') {
+      const match = url.pathname.match(GATEWAY_ISSUE_PATH);
+      if (match && match[1] === id && siteUrl) {
+        origin = trustedHttpsOrigin(siteUrl);
+      }
+    }
+
+    if (!origin) return undefined;
+    return `${origin}/browse/${encodeURIComponent(key)}`;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Pola issue key Jira standar, mis. "KAN-123". */
+const ISSUE_KEY_PATTERN = /^[A-Z][A-Z0-9_]*-\d+$/;
+
+/**
+ * Fallback browse URL dari origin situs tepercaya + issue key Jira.
+ * Digunakan backend ketika self link tidak dapat ditafsirkan — origin
+ * tetap tervalidasi (*.atlassian.net, https, tanpa kredensial/port)
+ * dan key wajib cocok pola issue Jira, jadi bukan tautan karangan.
+ */
+export function browseUrlFromSite(
+  key: string,
+  siteUrl?: string,
+): string | undefined {
+  if (!siteUrl || !ISSUE_KEY_PATTERN.test(key)) return undefined;
+  const origin = trustedHttpsOrigin(siteUrl);
+  if (!origin) return undefined;
+  return `${origin}/browse/${encodeURIComponent(key)}`;
 }
 
 /**
@@ -177,6 +275,7 @@ function mapAssignee(raw: RawAssignee | null | undefined): JiraAssignee | null {
 export function mapIssue(
   raw: RawIssue,
   storyPointsFieldId: string | null,
+  siteUrl?: string,
 ): JiraIssueRecord | null {
   if (!raw.id || !raw.key || !raw.fields) return null;
   const f = raw.fields;
@@ -206,6 +305,9 @@ export function mapIssue(
     originalEstimateSeconds: estimateSeconds,
     created: f.created,
     updated: f.updated,
+    browseUrl:
+      browseUrlFromSelf(raw.self, raw.key, raw.id, siteUrl) ??
+      browseUrlFromSite(raw.key, siteUrl),
   };
 }
 

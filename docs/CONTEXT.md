@@ -22,8 +22,8 @@ Snapshot: 2 Desember 2026
 | 0. Environment & Platform Readiness | PASS — sebagian | Forge CLI, autentikasi, registrasi aplikasi, Git, lint, dan situs Jira development telah digunakan. Data uji belum didokumentasikan. |
 | 1. Application Foundation & Scaffold | PASS — sebagian besar | Frontend, resolver, build, deployment development, instalasi, dan pemuatan halaman Jira berhasil. KVS runtime belum diverifikasi. |
 | 2. Jira API Integration | IMPLEMENTED — mock-verified | Service, mapper, paginasi, resolver, dan bridge selesai; 42 unit test baru lulus. **Belum diverifikasi dengan respons Jira Cloud nyata** — menunggu redeploy development + pemanggilan resolver dari aplikasi terinstal. |
-| 3. Capacity & Workload Calculation | IMPLEMENTED — mock-verified | `buildWorkloadReport` + `workloadService` + resolver `getSprintWorkload` + `WorkloadPanel` selesai; 23 unit test baru lulus (total 98/98). **Belum diverifikasi dengan data Jira nyata** — menunggu redeploy + sprint uji. |
-| 4. Overload & Unassigned Detection | NOT IMPLEMENTED | Deteksi berdasarkan data Jira belum tersedia. |
+| 3. Capacity & Workload Calculation | VERIFIED — live | `buildWorkloadReport` + `workloadService` + resolver `getSprintWorkload` + `WorkloadPanel`; dideploy sebagai v3.0.0 dengan scope `storage:app` dan diverifikasi live oleh pemilik proyek (2 Des). |
+| 4. Overload & Unassigned Detection | IMPLEMENTED — mock-verified | `buildSprintAnalysis` di `src/shared/analysis.ts` + resolver `getSprintAnalysis` + `WorkloadPanel` (klasifikasi, evidence, unassigned); 47 unit test (termasuk koreksi audit: klasifikasi via `utilizationExact` presisi penuh, validasi host `*.atlassian.net` untuk browseUrl). **Belum diverifikasi dengan data Jira nyata** — menunggu deploy. |
 | 5. Recommendations | NOT IMPLEMENTED | Algoritma rekomendasi redistribusi belum tersedia. |
 | 6. Dashboard, Settings & Reports | PARTIAL | Halaman dashboard scaffold sudah tampil di Jira. Fitur workload dan laporan belum tersedia. |
 | 7. Validation, Testing & Compliance | PARTIAL | Pengujian lokal dan Forge lint telah lulus. Pengujian fungsional terhadap data Jira belum dilakukan. |
@@ -63,6 +63,7 @@ Implementasi Stage 2 yang telah tersedia (2 Des):
 - `src/shared/jiraErrors.ts` — klasifikasi `ServiceError` → kategori UI (permission/not-found/rate-limited/network/api), pure function.
 - `tests/jiraErrors.test.ts` — 7 unit test untuk klasifikasi error.
 - Tahap 3 (2 Des): `src/shared/workload.ts` (`buildWorkloadReport`, `isIssueEligible`, tipe `WorkloadReport`/`MemberWorkload`), `src/services/workloadService.ts` (`getSprintWorkload` + override `storyPointsFieldId`), resolver `getSprintWorkload`, `SprintIssuesOptions` di `jiraService`, komponen `WorkloadPanel.tsx` (tabel member + editor kapasitas → KVS), `tests/workload.test.ts` (18), `tests/workloadService.test.ts` (5).
+- Tahap 4 (2 Des): `src/shared/analysis.ts` (`buildSprintAnalysis`, `classifyMember`, `sanitizeThresholds`, tipe `SprintAnalysis`/`MemberAnalysis`/`IssueEvidence` — pure), `MemberWorkload.issues` + `utilizationExact` (record issue untuk evidence; utilisasi presisi penuh untuk klasifikasi), `browseUrl` pada `JiraIssueRecord` via `browseUrlFromSelf` di `jiraMapping.ts` (validasi https + host `*.atlassian.net` atau gateway `api.atlassian.com/ex/jira/{cloudId}` dengan `siteUrl` tepercaya + tanpa kredensial/port + path issue + id cocok), `getSprintAnalysis` di `workloadService.ts` (fetch issue dipakai bersama dengan `getSprintWorkload` — tidak ada fetch ganda), resolver `getSprintAnalysis`, `bridge.ts` wrapper (mengirim `siteUrl` dari `view.getContext()`), `WorkloadPanel.tsx` (badge klasifikasi + evidence `<details>` + section unassigned), `IssueLink.tsx` (tautan issue shared: tabel Issue Sprint + evidence + unassigned), `tests/analysis.test.ts` (55).
 
 Dashboard yang tampil di Jira belum boleh dianggap sebagai dashboard workload yang berfungsi penuh.
 
@@ -78,7 +79,7 @@ Dashboard yang tampil di Jira belum boleh dianggap sebagai dashboard workload ya
 | `git log --oneline` | PASS | Commit awal `5340618 Initialize Aura Forge application`. |
 | `git remote -v` | PASS | Remote GitHub `SannRainy/CodeGeist-Aura` terkonfigurasi. |
 | `npm run typecheck` | PASS | TypeScript selesai tanpa error. |
-| `npm test` | PASS — 99/99 | 8 calculations + 8 pagination + 7 jiraErrors + 20 jiraMapping + 26 jiraService + 6 boardCapabilities + 18 workload + 6 workloadService (2 Des). |
+| `npm test` | PASS — 166/166 | 8 calculations + 8 pagination + 7 jiraErrors + 20 jiraMapping + 26 jiraService + 6 boardCapabilities + 18 workload + 6 workloadService + 61 analysis + 6 settingsOps (2 Des). |
 | `npm run lint` | PASS | ESLint selesai tanpa error. |
 | `npm run build` | PASS | Vite menghasilkan build Custom UI. |
 | `forge lint` | PASS | Output: `No issues found`. |
@@ -180,6 +181,8 @@ Scope tersebut harus ditinjau kembali ketika integrasi Jira mulai diimplementasi
 | `src/shared/pagination.ts` | Helper paginasi startAt/token untuk Jira Cloud. |
 | `src/shared/jiraErrors.ts` | Klasifikasi ServiceError → kategori UI (permission/not-found/rate-limited/dll). |
 | `src/shared/workload.ts` | `buildWorkloadReport` + tipe `WorkloadReport`/`MemberWorkload` (Stage 3, pure). |
+| `src/shared/analysis.ts` | `buildSprintAnalysis` + `classifyMember` + `sanitizeThresholds` + tipe `SprintAnalysis`/`MemberAnalysis`/`IssueEvidence` (Stage 4, pure). |
+| `src/shared/settingsOps.ts` | `removeCapacityOverride` — hapus override kapasitas manual per sprint/anggota (immutable, pure). |
 | `src/shared/safePath.ts` | Validasi parameter path route Jira (tolak `/ \ ? # ..` dan varian encoding). |
 | `src/shared/boardCapabilities.ts` | `supportsSprintAnalysis` — hanya board `scrum` yang didukung alur sprint (board `simple`/`kanban` tidak, terverifikasi live). |
 | `src/services/jiraClient.ts` | Klien `api.asUser().requestJira()` + `JiraApiError`. |
@@ -280,10 +283,11 @@ Forge CLI memberikan peringatan terkait penggunaan Node.js 26. Penggunaan Node.j
 | Sprint retrieval | IMPLEMENTED — mock-verified | `getSprints`; menunggu respons Jira nyata. |
 | Issue retrieval | IMPLEMENTED — mock-verified | `getSprintIssues` dengan paginasi ganda + dedup; menunggu respons Jira nyata. |
 | Field metadata | IMPLEMENTED — mock-verified | `getStoryPointsField` + cache KVS; menunggu respons Jira nyata. |
-| Sprint workload report | PARTIAL | Deploy v3.0.0 + upgrade scope `storage:app` berhasil (2 Des). Error KVS sebelumnya diharapkan terselesaikan; verifikasi visual panel "Beban Kerja Anggota" oleh pemilik proyek sedang berlangsung. |
-| Workload report | NOT IMPLEMENTED | Hasil perhitungan dari sprint uji. |
-| Overload detection | NOT IMPLEMENTED | Hasil deteksi dan issue evidence. |
-| Unassigned detection | NOT IMPLEMENTED | Daftar issue tanpa assignee. |
+| Sprint workload report | VERIFIED — live | Deploy v3.0.0 + upgrade scope `storage:app` berhasil (2 Des); pemilik proyek mengonfirmasi panel "Beban Kerja Anggota" tampil normal di Jira. |
+| Workload report | VERIFIED — live | Dikonfirmasi pemilik proyek bersama verifikasi Stage 3 (2 Des). |
+| Sprint analysis (klasifikasi + evidence + unassigned) | IMPLEMENTED — mock-verified | `getSprintAnalysis` + `WorkloadPanel` Stage 4 selesai; 38 unit test lulus. Menunggu deploy untuk verifikasi live. |
+| Overload detection | IMPLEMENTED — mock-verified | `classifyMember` + badge klasifikasi (`on-track`/`watch`/`overloaded`/`unknown`); batas 80%/100% teruji. Live: PENDING. |
+| Unassigned detection | IMPLEMENTED — mock-verified | `unassignedIssues` → `IssueEvidence` + `browseUrl`; scope sprint-only sesuai keputusan owner. Live: PENDING. |
 | Recommendations | NOT IMPLEMENTED | Unit test dan contoh output. |
 | Production deployment | NOT STARTED | Hasil `forge deploy -e production`. |
 
@@ -305,6 +309,11 @@ Format catatan baru:
 | Tanggal | Komponen | Pemeriksaan | Hasil | Bukti |
 |---|---|---|---|---|
 | YYYY-MM-DD | Nama komponen | Perintah atau skenario | PASS/FAIL/PARTIAL | Output atau referensi artefak |
+| 2 Des 2026 | Stage 4 — Sprint Analysis | `npm run typecheck`, `npm test`, `npm run lint`, `npm run build` | PASS — 146/146 test (47 test `analysis.test.ts`, termasuk regresi audit presisi utilisasi & validasi host browseUrl), build `index-DgkXBIpo.js` | `tests/analysis.test.ts`, `src/shared/analysis.ts`, `src/shared/workload.ts`, `src/shared/jiraMapping.ts` |
+| 2 Des 2026 | Koreksi tautan issue Jira (v2) | `npm run typecheck`, `npm test`, `npm run lint`, `npm run build` | PASS — 166/166 test. Live v3.4.0 masih gagal → dua perbaikan: (a) fallback `browseUrlFromSite` (siteUrl tepercaya + pola issue key) ketika self link tidak dikenali; (b) navigasi `IssueLink` via `router.open({target: Issue})` native Forge, bukan hanya `<a target=_blank>` yang dapat diblokir iframe | `src/shared/jiraMapping.ts`, `IssueLink.tsx`, `tests/analysis.test.ts` |
+| 2 Des 2026 | Koreksi tautan issue Jira | `npm run typecheck`, `npm test`, `npm run lint`, `npm run build` | PASS — 160/160 test (+8 test gateway/siteUrl); build `index-BBZZ6mJ_.js`. Live v3.2.0 menunjukkan browseUrl kosong karena self link Forge berupa gateway `api.atlassian.com` — diperbaiki dengan meneruskan `siteUrl` dari `view.getContext()` | `src/shared/jiraMapping.ts`, `src/services/jiraService.ts`, `src/services/workloadService.ts`, `src/index.ts`, `bridge.ts`, `IssueLink.tsx`, `JiraExplorer.tsx`, `WorkloadPanel.tsx`, `tests/analysis.test.ts` |
+| 2 Des 2026 | Reset kapasitas manual | `npm run typecheck`, `npm test`, `npm run lint`, `npm run build` | PASS — 152/152 test (6 test `settingsOps.test.ts` baru); build `index-LwOjAitp.js` | `src/shared/settingsOps.ts`, `WorkloadPanel.tsx`, `tests/settingsOps.test.ts` |
+| 2 Des 2026 | Stage 4 — `getSprintAnalysis` live | Deploy + uji di Jira | NOT VERIFIED | Menunggu deploy development oleh pemilik proyek |
 
 Jangan mengganti hasil pengujian lama tanpa menyimpan konteks perubahan. Jika suatu fitur berubah dari belum terverifikasi menjadi terverifikasi, catat bukti pengujian barunya.
 

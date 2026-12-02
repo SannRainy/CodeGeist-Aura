@@ -244,6 +244,12 @@ export interface SprintIssuesOptions {
    * - string → paksa field tsb (mis. override manual customfield_*).
    */
   storyPointsFieldId?: string | null;
+  /**
+   * Origin situs Jira tepercaya (mis. dari konteks Forge) untuk membentuk
+   * browseUrl ketika self link berupa gateway api.atlassian.com.
+   * Divalidasi ulang di mapper — nilai invalid diabaikan.
+   */
+  siteUrl?: string;
 }
 
 export async function getSprintIssues(
@@ -373,7 +379,11 @@ export async function getSprintIssues(
       rawRecords += 1;
       const issue = raw as { id?: string };
       if (issue.id && seen.has(issue.id)) continue; // dedup
-      const mapped = mapIssue(raw as Parameters<typeof mapIssue>[0], spFieldId);
+      const mapped = mapIssue(
+        raw as Parameters<typeof mapIssue>[0],
+        spFieldId,
+        options?.siteUrl,
+      );
       if (mapped) {
         seen.add(mapped.id);
         issues.push(mapped);

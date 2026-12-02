@@ -12,6 +12,7 @@ import {
   supportsSprintAnalysis,
 } from '../../../../src/shared/boardCapabilities';
 import WorkloadPanel from './WorkloadPanel';
+import IssueLink from './IssueLink';
 import type { ServiceError } from '../../../../src/shared/jiraTypes';
 import type {
   JiraBoard,
@@ -354,7 +355,12 @@ export default function JiraExplorer() {
                     <tbody>
                       {issueData.issues.map((issue: JiraIssueRecord) => (
                         <tr key={issue.id}>
-                          <td className="mono">{issue.key}</td>
+                          <td className="mono">
+                            <IssueLink
+                              issueKey={issue.key}
+                              browseUrl={issue.browseUrl}
+                            />
+                          </td>
                           <td>{issue.summary}</td>
                           <td>{issue.status}</td>
                           <td>{issue.issueType}</td>
