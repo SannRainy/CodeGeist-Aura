@@ -7,6 +7,7 @@ import type { ServiceError } from './jiraTypes';
  */
 export type ServiceErrorKind =
   | 'invalid-input' // input resolver tidak valid — bukan error Jira
+  | 'storage' // Forge KVS gagal — bukan error Jira
   | 'permission' // 401/403 — pengguna tidak punya akses
   | 'not-found' // 404 — resource tidak ada
   | 'rate-limited' // 429 — throttle, bisa dicoba lagi
@@ -29,6 +30,14 @@ export function classifyServiceError(error: ServiceError): ClassifiedServiceErro
         kind: 'invalid-input',
         title: 'Input tidak valid',
         message: error.message || 'Parameter yang dikirim tidak valid.',
+      };
+    case 'storage-error':
+      return {
+        kind: 'storage',
+        title: 'Penyimpanan tidak tersedia',
+        message:
+          'Pengaturan aplikasi tidak dapat diakses (Forge KVS). ' +
+          'Data Jira tidak terpengaruh — coba muat ulang atau hubungi administrator.',
       };
     case 'unauthorized':
     case 'forbidden':

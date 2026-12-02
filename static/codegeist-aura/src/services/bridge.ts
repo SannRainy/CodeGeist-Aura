@@ -12,6 +12,7 @@ import type {
   SprintState,
   StoryPointsFieldDetection,
 } from '../../../../src/shared/jiraTypes';
+import type { WorkloadReport } from '../../../../src/shared/workload';
 
 /**
  * Pembungkus tipis untuk komunikasi frontend ↔ resolver Forge.
@@ -73,4 +74,11 @@ export async function getStoryPointsField(): Promise<
   ServiceResult<StoryPointsFieldDetection>
 > {
   return (await invoke('getStoryPointsField')) as ServiceResult<StoryPointsFieldDetection>;
+}
+
+/** Workload report per anggota untuk sebuah sprint (Stage 3). */
+export async function getSprintWorkload(
+  sprintId: number,
+): Promise<ServiceResult<WorkloadReport>> {
+  return (await invoke('getSprintWorkload', { sprintId })) as ServiceResult<WorkloadReport>;
 }

@@ -88,6 +88,7 @@ export interface SprintIssuesData {
 
 export type ServiceErrorCode =
   | 'invalid-input'
+  | 'storage-error'
   | 'jira-api-error'
   | 'unauthorized'
   | 'not-found'

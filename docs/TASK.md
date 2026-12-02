@@ -73,24 +73,31 @@ Prinsip dan batasan proyek mengacu pada [ARCHITECTURE.md](ARCHITECTURE.md), [REQ
 
 ## Tahap 3 — Capacity & Workload Calculation
 
-- [ ] Implementasikan resolusi mode estimasi per proyek.
-- [ ] Prioritaskan Story Points, kemudian `timeoriginalestimate`, lalu jumlah issue sebagai fallback.
-- [ ] Deteksi field Story Points secara otomatis dan sediakan override manual untuk field `customfield_*`.
-- [ ] Hitung workload berdasarkan issue yang belum selesai dan memiliki assignee.
-- [ ] Pisahkan issue tanpa assignee dari workload anggota.
-- [ ] Ambil kapasitas anggota dari Forge KVS.
-- [ ] Sediakan nilai kapasitas awal yang disarankan apabila konfigurasi belum tersedia.
-- [ ] Tandai kapasitas default yang belum dikonfirmasi sebagai nilai saran (`isSuggested`).
-- [ ] Hitung utilisasi dengan rumus `workload / capacity * 100`.
-- [ ] Gunakan fungsi bersama di `src/shared/calculations.ts` untuk klasifikasi utilisasi.
-- [ ] Implementasikan resolver `getSprintWorkload` dengan respons bertipe `WorkloadReport`.
-- [ ] Sertakan anggota, issue, nilai workload, kapasitas, utilisasi, dan mode estimasi dalam hasil perhitungan.
-- [ ] Tambahkan unit test untuk mode estimasi, fallback, kapasitas, dan utilisasi.
-- [ ] Catat hasil perhitungan dari sprint uji di `CONTEXT.md`.
+> Status: **diimplementasikan & teruji via unit test — verifikasi live
+> menunggu deploy**. Perhitungan murni di `src/shared/workload.ts`,
+> orkestrasi di `src/services/workloadService.ts`, resolver
+> `getSprintWorkload`, UI `WorkloadPanel`.
 
-**Aturan perhitungan:** satu laporan tidak boleh mencampur Story Points, waktu, dan jumlah issue sebagai satuan workload yang sama.
+- [x] Implementasikan resolusi mode estimasi per proyek — **bukti**: `resolveEstimationMode` di `workload.ts`; prioritas config `settings.estimation[projectId]` lalu auto points→time→count; `estimationSource` membedakan config vs auto
+- [x] Prioritaskan Story Points, kemudian `timeoriginalestimate`, lalu jumlah issue sebagai fallback — **bukti**: `tests/workload.test.ts` 18 test (precedence, fallback, tanpa pencampuran satuan)
+- [x] Deteksi field Story Points otomatis + override manual `customfield_*` — **bukti**: deteksi Stage 2 + `SprintIssuesOptions.storyPointsFieldId` + refetch di `workloadService`; test override di `workloadService.test.ts`
+- [x] Hitung workload berdasarkan issue unfinished + assignee — **bukti**: `isIssueEligible` (statusCategory done/resolution → excluded); test done-exclusion
+- [x] Pisahkan issue tanpa assignee — **bukti**: `unassignedIssues` + `totals.unassignedCount` di report
+- [x] Ambil kapasitas anggota dari Forge KVS — **bukti**: `settings.capacity[sprintId][accountId]` via `loadSettings`; test `workloadService.test.ts` kapasitas→report
+- [x] Kapasitas awal disarankan bila belum dikonfigurasi — **bukti**: `suggestEqualCapacity(totalWorkload, memberCount)`
+- [x] Tandai kapasitas saran `isSuggested`/`capacityIsSuggested` — **bukti**: field report + badge UI "saran"/"manual"
+- [x] Utilisasi `workload / capacity * 100` — **bukti**: `calculateUtilizationPercent`; null jika kapasitas ≤0/bukan angka
+- [x] Fungsi bersama `src/shared/calculations.ts` untuk utilisasi — **bukti**: `calculateUtilizationPercent` dipakai `workload.ts` (klasifikasi overload sendiri = Tahap 4)
+- [x] Resolver `getSprintWorkload` → `WorkloadReport` — **bukti**: `src/index.ts`, `workloadService.ts`, `bridge.ts`, `tests/workloadService.test.ts` 5 test
+- [x] Anggota, issue, workload, kapasitas, utilisasi, mode estimasi dalam hasil — **bukti**: tipe `WorkloadReport`/`MemberWorkload` di `workload.ts`
+- [x] Unit test mode estimasi, fallback, kapasitas, utilisasi — **bukti**: `tests/workload.test.ts` 18 + `workloadService.test.ts` 5, total suite 98/98 PASS
+- [x] Scope `storage:app` ditambahkan ke `manifest.yml` — memperbaiki error live `Request principal is not authorized to use storage resource` pada `loadSettings`/KVS; error storage kini `ServiceResult code:'storage-error'` (bukan throw mentah) — **bukti**: manifest.yml, `jiraTypes.ts`, `jiraErrors.ts`, `workloadService.ts`; verifikasi live menunggu redeploy + upgrade instalasi
+- [ ] Catat hasil perhitungan sprint uji di `CONTEXT.md` — **menunggu deploy + sprint uji nyata**
+- [ ] Verifikasi live `getSprintWorkload` di Jira — menunggu redeploy
 
-**Kriteria keluar:** workload dan utilisasi dihitung secara deterministik berdasarkan data Jira nyata dan konfigurasi kapasitas.
+**Aturan perhitungan:** satu laporan tidak boleh mencampur Story Points, waktu, dan jumlah issue sebagai satuan workload yang sama — ditegakkan oleh resolusi mode tunggal per laporan (`estimationMode`); issue tanpa nilai pada mode aktif dihitung 0 + flag `issuesMissingEstimate`, bukan fallback diam-diam ke satuan lain.
+
+**Kriteria keluar:** workload dan utilisasi dihitung secara deterministik berdasarkan data Jira nyata dan konfigurasi kapasitas — **parsial: deterministik & teruji via mock; menunggu verifikasi data Jira nyata**.
 
 ## Tahap 4 — Overload & Unassigned Work Detection
 

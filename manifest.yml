@@ -36,3 +36,5 @@ permissions:
     - read:sprint:jira-software
     - read:board-scope:jira-software
     - read:project:jira
+    # Forge KVS — settings & capacity storage (settingsStore, fieldCache)
+    - storage:app

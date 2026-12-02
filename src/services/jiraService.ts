@@ -236,10 +236,21 @@ const ISSUE_FIELDS = [
  * Dedup by issue id untuk mencegah duplikat saat pagination tumpang-tindih.
  * Mengembalikan flag `complete` — false jika pagination terpotong.
  */
+export interface SprintIssuesOptions {
+  /**
+   * Override field Story Points.
+   * - undefined → gunakan hasil deteksi metadata.
+   * - null → nonaktifkan Story Points (mode points tidak akan punya data).
+   * - string → paksa field tsb (mis. override manual customfield_*).
+   */
+  storyPointsFieldId?: string | null;
+}
+
 export async function getSprintIssues(
   client: JiraClient,
   sprintId: number,
   fieldCache?: FieldCache | null,
+  options?: SprintIssuesOptions,
 ): Promise<ServiceResult<SprintIssuesData>> {
   if (!isValidJiraId(sprintId)) {
     return invalidInput('sprintId harus berupa integer positif.');
@@ -247,7 +258,13 @@ export async function getSprintIssues(
   try {
     // Deteksi field Story Points dulu agar bisa dimasukkan ke parameter fields.
     const fieldResult = await getStoryPointsField(client, fieldCache);
-    const spFieldId = fieldResult.ok ? fieldResult.data.selected?.id ?? null : null;
+    const detectedSpFieldId = fieldResult.ok
+      ? fieldResult.data.selected?.id ?? null
+      : null;
+    const spFieldId =
+      options?.storyPointsFieldId !== undefined
+        ? options.storyPointsFieldId
+        : detectedSpFieldId;
     const fieldsParam = spFieldId
       ? `${ISSUE_FIELDS},${spFieldId}`
       : ISSUE_FIELDS;
@@ -370,7 +387,17 @@ export async function getSprintIssues(
       uniqueIssues: issues.length,
       rawRecords,
       stoppedReason: result.stoppedReason,
-      storyPointsField: fieldResult.ok ? fieldResult.data.selected : null,
+      storyPointsField:
+        spFieldId !== null
+          ? {
+              id: spFieldId,
+              name:
+                fieldResult.ok &&
+                fieldResult.data.selected?.id === spFieldId
+                  ? fieldResult.data.selected.name
+                  : spFieldId,
+            }
+          : null,
     };
 
     return { ok: true, data };

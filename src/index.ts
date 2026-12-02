@@ -14,6 +14,7 @@ import {
   getSprints,
   getStoryPointsField,
 } from './services/jiraService';
+import { getSprintWorkload } from './services/workloadService';
 
 /**
  * Entry point fungsi Forge — diekspos via modul `function` di manifest.yml.
@@ -70,5 +71,19 @@ resolver.define('getSprintIssues', async (req: { payload: { sprintId: number } }
 resolver.define('getStoryPointsField', async () => {
   return getStoryPointsField(createUserJiraClient(), createKvsFieldCache());
 });
+
+/**
+ * Workload report untuk sebuah sprint (Stage 3).
+ * Read-only: hanya membaca issue Jira + settings KVS.
+ */
+resolver.define(
+  'getSprintWorkload',
+  async (req: { payload: { sprintId: number } }) => {
+    return getSprintWorkload(createUserJiraClient(), req.payload.sprintId, {
+      fieldCache: createKvsFieldCache(),
+      loadSettings,
+    });
+  },
+);
 
 export const handler = resolver.getDefinitions();

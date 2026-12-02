@@ -11,6 +11,7 @@ import {
   boardTypeLabel,
   supportsSprintAnalysis,
 } from '../../../../src/shared/boardCapabilities';
+import WorkloadPanel from './WorkloadPanel';
 import type { ServiceError } from '../../../../src/shared/jiraTypes';
 import type {
   JiraBoard,
@@ -370,6 +371,10 @@ export default function JiraExplorer() {
           </>
         )}
       </section>
+
+      {sprintId !== null && !boardLacksSprintSupport && (
+        <WorkloadPanel sprintId={sprintId} />
+      )}
     </div>
   );
 }

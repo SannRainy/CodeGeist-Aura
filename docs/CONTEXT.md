@@ -22,7 +22,7 @@ Snapshot: 2 Desember 2026
 | 0. Environment & Platform Readiness | PASS — sebagian | Forge CLI, autentikasi, registrasi aplikasi, Git, lint, dan situs Jira development telah digunakan. Data uji belum didokumentasikan. |
 | 1. Application Foundation & Scaffold | PASS — sebagian besar | Frontend, resolver, build, deployment development, instalasi, dan pemuatan halaman Jira berhasil. KVS runtime belum diverifikasi. |
 | 2. Jira API Integration | IMPLEMENTED — mock-verified | Service, mapper, paginasi, resolver, dan bridge selesai; 42 unit test baru lulus. **Belum diverifikasi dengan respons Jira Cloud nyata** — menunggu redeploy development + pemanggilan resolver dari aplikasi terinstal. |
-| 3. Capacity & Workload Calculation | PARTIAL | Fungsi perhitungan dasar tersedia dan unit test lulus. Integrasi data Jira dan kapasitas belum selesai. |
+| 3. Capacity & Workload Calculation | IMPLEMENTED — mock-verified | `buildWorkloadReport` + `workloadService` + resolver `getSprintWorkload` + `WorkloadPanel` selesai; 23 unit test baru lulus (total 98/98). **Belum diverifikasi dengan data Jira nyata** — menunggu redeploy + sprint uji. |
 | 4. Overload & Unassigned Detection | NOT IMPLEMENTED | Deteksi berdasarkan data Jira belum tersedia. |
 | 5. Recommendations | NOT IMPLEMENTED | Algoritma rekomendasi redistribusi belum tersedia. |
 | 6. Dashboard, Settings & Reports | PARTIAL | Halaman dashboard scaffold sudah tampil di Jira. Fitur workload dan laporan belum tersedia. |
@@ -44,8 +44,8 @@ Implementasi yang telah tersedia:
 
 Implementasi yang belum tersedia:
 - Verifikasi respons Jira Cloud nyata untuk endpoint Stage 2 (proyek, board, sprint, issue, field) — baru teruji via mock.
-- Perhitungan workload dari issue Jira (Tahap 3).
-- Pengelolaan kapasitas anggota yang telah diverifikasi runtime.
+- Verifikasi `getSprintWorkload` dengan issue Jira nyata (Tahap 3 baru mock-verified).
+- Pengelolaan kapasitas anggota yang telah diverifikasi runtime (editor UI ada; persistensi KVS belum diuji live).
 - Deteksi overload dan unassigned work.
 - Rekomendasi redistribusi.
 - Laporan tim berdasarkan data Jira.
@@ -62,6 +62,7 @@ Implementasi Stage 2 yang telah tersedia (2 Des):
 - `static/codegeist-aura/src/components/JiraExplorer.tsx` — UI integrasi Jira: cascading project→board→sprint→issue, tabel issue, dan status loading/empty/error/permission. Menggantikan placeholder statis.
 - `src/shared/jiraErrors.ts` — klasifikasi `ServiceError` → kategori UI (permission/not-found/rate-limited/network/api), pure function.
 - `tests/jiraErrors.test.ts` — 7 unit test untuk klasifikasi error.
+- Tahap 3 (2 Des): `src/shared/workload.ts` (`buildWorkloadReport`, `isIssueEligible`, tipe `WorkloadReport`/`MemberWorkload`), `src/services/workloadService.ts` (`getSprintWorkload` + override `storyPointsFieldId`), resolver `getSprintWorkload`, `SprintIssuesOptions` di `jiraService`, komponen `WorkloadPanel.tsx` (tabel member + editor kapasitas → KVS), `tests/workload.test.ts` (18), `tests/workloadService.test.ts` (5).
 
 Dashboard yang tampil di Jira belum boleh dianggap sebagai dashboard workload yang berfungsi penuh.
 
@@ -77,11 +78,12 @@ Dashboard yang tampil di Jira belum boleh dianggap sebagai dashboard workload ya
 | `git log --oneline` | PASS | Commit awal `5340618 Initialize Aura Forge application`. |
 | `git remote -v` | PASS | Remote GitHub `SannRainy/CodeGeist-Aura` terkonfigurasi. |
 | `npm run typecheck` | PASS | TypeScript selesai tanpa error. |
-| `npm test` | PASS — 75/75 | 8 calculations + 8 pagination + 7 jiraErrors + 20 jiraMapping + 26 jiraService + 6 boardCapabilities (2 Des). |
+| `npm test` | PASS — 99/99 | 8 calculations + 8 pagination + 7 jiraErrors + 20 jiraMapping + 26 jiraService + 6 boardCapabilities + 18 workload + 6 workloadService (2 Des). |
 | `npm run lint` | PASS | ESLint selesai tanpa error. |
 | `npm run build` | PASS | Vite menghasilkan build Custom UI. |
 | `forge lint` | PASS | Output: `No issues found`. |
-| `forge deploy -e development` | PASS — versi 2.2.0 | Deployment development berhasil (dijalankan pemilik proyek, 2 Des). **Catatan:** deploy v2.2.0 terjadi sebelum fix route Forge (path manipulation) — perlu redeploy lagi. |
+| `forge deploy -e development` | PASS — versi 3.0.0 | Deploy dengan `--approve MAJOR_VERSION_RULE` (wajib untuk perubahan scope) berhasil, 2 Des. |
+| `forge install --upgrade` | PASS | Upgrade instalasi menambahkan scope `storage:app` di `codegeist-aura.atlassian.net`, 2 Des. |
 | `forge install` | PASS | Aplikasi berhasil diinstal pada situs Jira development. |
 | `forge tunnel` | PASS | Fungsi berhasil dibundel dan tunnel berjalan. |
 | Jira global page | PASS — scaffold | Halaman aplikasi berhasil dimuat di Jira. |
@@ -159,6 +161,7 @@ Scope yang tercatat di manifest:
 - `read:sprint:jira-software`
 - `read:board-scope:jira-software`
 - `read:project:jira`
+- `storage:app` — Forge KVS (settingsStore, fieldCache). **Ditambahkan 2 Des** setelah error live "Request principal is not authorized to use storage resource"; tanpa scope ini seluruh operasi KVS ditolak runtime.
 
 Scope tersebut harus ditinjau kembali ketika integrasi Jira mulai diimplementasikan. Pertahankan prinsip least privilege dan jangan menambahkan permission tanpa kebutuhan implementasi yang jelas.
 
@@ -176,6 +179,7 @@ Scope tersebut harus ditinjau kembali ketika integrasi Jira mulai diimplementasi
 | `src/shared/jiraMapping.ts` | Mapper murni response Jira → tipe internal. |
 | `src/shared/pagination.ts` | Helper paginasi startAt/token untuk Jira Cloud. |
 | `src/shared/jiraErrors.ts` | Klasifikasi ServiceError → kategori UI (permission/not-found/rate-limited/dll). |
+| `src/shared/workload.ts` | `buildWorkloadReport` + tipe `WorkloadReport`/`MemberWorkload` (Stage 3, pure). |
 | `src/shared/safePath.ts` | Validasi parameter path route Jira (tolak `/ \ ? # ..` dan varian encoding). |
 | `src/shared/boardCapabilities.ts` | `supportsSprintAnalysis` — hanya board `scrum` yang didukung alur sprint (board `simple`/`kanban` tidak, terverifikasi live). |
 | `src/services/jiraClient.ts` | Klien `api.asUser().requestJira()` + `JiraApiError`. |
@@ -240,7 +244,7 @@ Service, mapper, paginasi, resolver, wrapper frontend, dan komponen UI `JiraExpl
 
 ### 7.2 Workload Calculation
 
-Fungsi perhitungan dasar telah tersedia dan memiliki unit test. Namun, alur pengambilan estimasi dari issue Jira, pemilihan mode estimasi, dan agregasi workload belum selesai.
+`buildWorkloadReport` (pure) dan `getSprintWorkload` (service) telah diimplementasikan: resolusi mode estimasi per proyek (config → auto points→time→count), agregasi per `accountId`, issue done/resolved dikecualikan, unassigned dipisah, kapasitas dari KVS + saran pembagian merata (`capacityIsSuggested`), utilisasi via `calculateUtilizationPercent`. **Belum diverifikasi dengan issue Jira nyata** — semua bukti berbasis mock. Keputusan yang perlu dicatat: (a) mode auto hanya memilih points/time jika ada ≥1 nilai — mencegah laporan semua-nol; (b) kapasitas disimpan per `sprintId` sesuai model `AppSettings` yang ada; (c) kompatibilitas satuan kapasitas diasumsikan dari mode estimasi — tidak ada field satuan eksplisit di model kapasitas (ambiguitas terdokumentasi); (d) `isSuggested` tersimpan di KVS tetap dihormati sebagai configured.
 
 ### 7.3 Capacity Storage
 
@@ -276,6 +280,7 @@ Forge CLI memberikan peringatan terkait penggunaan Node.js 26. Penggunaan Node.j
 | Sprint retrieval | IMPLEMENTED — mock-verified | `getSprints`; menunggu respons Jira nyata. |
 | Issue retrieval | IMPLEMENTED — mock-verified | `getSprintIssues` dengan paginasi ganda + dedup; menunggu respons Jira nyata. |
 | Field metadata | IMPLEMENTED — mock-verified | `getStoryPointsField` + cache KVS; menunggu respons Jira nyata. |
+| Sprint workload report | PARTIAL | Deploy v3.0.0 + upgrade scope `storage:app` berhasil (2 Des). Error KVS sebelumnya diharapkan terselesaikan; verifikasi visual panel "Beban Kerja Anggota" oleh pemilik proyek sedang berlangsung. |
 | Workload report | NOT IMPLEMENTED | Hasil perhitungan dari sprint uji. |
 | Overload detection | NOT IMPLEMENTED | Hasil deteksi dan issue evidence. |
 | Unassigned detection | NOT IMPLEMENTED | Daftar issue tanpa assignee. |
