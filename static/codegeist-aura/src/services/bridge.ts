@@ -3,6 +3,15 @@ import type {
   AppInfo,
   AppSettings,
 } from '../../../../src/shared/types';
+import type {
+  JiraBoard,
+  JiraProject,
+  JiraSprint,
+  ServiceResult,
+  SprintIssuesData,
+  SprintState,
+  StoryPointsFieldDetection,
+} from '../../../../src/shared/jiraTypes';
 
 /**
  * Pembungkus tipis untuk komunikasi frontend ↔ resolver Forge.
@@ -23,5 +32,45 @@ export async function getSettings(): Promise<AppSettings> {
 }
 
 export async function setSettings(settings: AppSettings): Promise<void> {
-  await invoke('setSettings', { payload: settings });
+  // invoke(key, payload) — argumen kedua LANGSUNG menjadi req.payload
+  // di resolver, jangan dibungkus { payload: ... }.
+  await invoke('setSettings', settings);
+}
+
+// ---------- Jira data acquisition ----------
+
+/** Bootstrap: daftar proyek yang dapat diakses pengguna. */
+export async function getBootstrap(): Promise<ServiceResult<JiraProject[]>> {
+  return (await invoke('getBootstrap')) as ServiceResult<JiraProject[]>;
+}
+
+export async function getBoards(
+  projectKeyOrId: string,
+): Promise<ServiceResult<JiraBoard[]>> {
+  return (await invoke('getBoards', { projectKeyOrId })) as ServiceResult<
+    JiraBoard[]
+  >;
+}
+
+export async function getSprints(
+  boardId: number,
+  states?: SprintState[],
+): Promise<ServiceResult<JiraSprint[]>> {
+  return (await invoke('getSprints', { boardId, states })) as ServiceResult<
+    JiraSprint[]
+  >;
+}
+
+export async function getSprintIssues(
+  sprintId: number,
+): Promise<ServiceResult<SprintIssuesData>> {
+  return (await invoke('getSprintIssues', { sprintId })) as ServiceResult<
+    SprintIssuesData
+  >;
+}
+
+export async function getStoryPointsField(): Promise<
+  ServiceResult<StoryPointsFieldDetection>
+> {
+  return (await invoke('getStoryPointsField')) as ServiceResult<StoryPointsFieldDetection>;
 }

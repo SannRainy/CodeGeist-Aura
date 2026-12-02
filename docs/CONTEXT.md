@@ -11,7 +11,7 @@ Referensi:
 - [DECISIONS.md](DECISIONS.md)
 - [AGENT.md](../AGENT.md)
 
-Snapshot: 1 Desember 2026
+Snapshot: 2 Desember 2026
 
 ---
 
@@ -21,7 +21,7 @@ Snapshot: 1 Desember 2026
 |---|---|---|
 | 0. Environment & Platform Readiness | PASS — sebagian | Forge CLI, autentikasi, registrasi aplikasi, Git, lint, dan situs Jira development telah digunakan. Data uji belum didokumentasikan. |
 | 1. Application Foundation & Scaffold | PASS — sebagian besar | Frontend, resolver, build, deployment development, instalasi, dan pemuatan halaman Jira berhasil. KVS runtime belum diverifikasi. |
-| 2. Jira API Integration | NOT IMPLEMENTED | Pengambilan proyek, sprint, dan issue Jira belum diimplementasikan. |
+| 2. Jira API Integration | IMPLEMENTED — mock-verified | Service, mapper, paginasi, resolver, dan bridge selesai; 42 unit test baru lulus. **Belum diverifikasi dengan respons Jira Cloud nyata** — menunggu redeploy development + pemanggilan resolver dari aplikasi terinstal. |
 | 3. Capacity & Workload Calculation | PARTIAL | Fungsi perhitungan dasar tersedia dan unit test lulus. Integrasi data Jira dan kapasitas belum selesai. |
 | 4. Overload & Unassigned Detection | NOT IMPLEMENTED | Deteksi berdasarkan data Jira belum tersedia. |
 | 5. Recommendations | NOT IMPLEMENTED | Algoritma rekomendasi redistribusi belum tersedia. |
@@ -43,12 +43,25 @@ Implementasi yang telah tersedia:
 - Dashboard awal sebagai scaffold.
 
 Implementasi yang belum tersedia:
-- Pengambilan proyek, sprint, dan issue dari Jira.
-- Perhitungan workload dari issue Jira.
+- Verifikasi respons Jira Cloud nyata untuk endpoint Stage 2 (proyek, board, sprint, issue, field) — baru teruji via mock.
+- Perhitungan workload dari issue Jira (Tahap 3).
 - Pengelolaan kapasitas anggota yang telah diverifikasi runtime.
 - Deteksi overload dan unassigned work.
 - Rekomendasi redistribusi.
 - Laporan tim berdasarkan data Jira.
+
+Implementasi Stage 2 yang telah tersedia (2 Des):
+- `src/services/jiraService.ts` — getProjects, getBoards, getSprints, getSprintIssues, getStoryPointsField.
+- `src/services/jiraClient.ts` — klien `api.asUser().requestJira()` dengan `JiraApiError` (klasifikasi 401/403/404/429).
+- `src/shared/jiraMapping.ts` — mapper murni response Jira → tipe internal + deteksi field Story Points + parse estimasi waktu.
+- `src/shared/jiraTypes.ts` — tipe Jira bersama frontend/backend.
+- `src/shared/pagination.ts` — paginasi `startAt`/`isLast` dan `nextPageToken` dengan batasi 50 halaman dan penanda data parsial.
+- `src/storage/fieldCache.ts` — cache deteksi field Story Points di KVS (TTL 24 jam).
+- Resolver baru di `src/index.ts`: `getBootstrap`, `getBoards`, `getSprints`, `getSprintIssues`, `getStoryPointsField`.
+- Wrapper frontend `bridge.ts` untuk kelima resolver tersebut.
+- `static/codegeist-aura/src/components/JiraExplorer.tsx` — UI integrasi Jira: cascading project→board→sprint→issue, tabel issue, dan status loading/empty/error/permission. Menggantikan placeholder statis.
+- `src/shared/jiraErrors.ts` — klasifikasi `ServiceError` → kategori UI (permission/not-found/rate-limited/network/api), pure function.
+- `tests/jiraErrors.test.ts` — 7 unit test untuk klasifikasi error.
 
 Dashboard yang tampil di Jira belum boleh dianggap sebagai dashboard workload yang berfungsi penuh.
 
@@ -64,15 +77,15 @@ Dashboard yang tampil di Jira belum boleh dianggap sebagai dashboard workload ya
 | `git log --oneline` | PASS | Commit awal `5340618 Initialize Aura Forge application`. |
 | `git remote -v` | PASS | Remote GitHub `SannRainy/CodeGeist-Aura` terkonfigurasi. |
 | `npm run typecheck` | PASS | TypeScript selesai tanpa error. |
-| `npm test` | PASS — 8/8 | Seluruh unit test yang tersedia lulus. |
+| `npm test` | PASS — 75/75 | 8 calculations + 8 pagination + 7 jiraErrors + 20 jiraMapping + 26 jiraService + 6 boardCapabilities (2 Des). |
 | `npm run lint` | PASS | ESLint selesai tanpa error. |
 | `npm run build` | PASS | Vite menghasilkan build Custom UI. |
 | `forge lint` | PASS | Output: `No issues found`. |
-| `forge deploy -e development` | PASS | Deployment development berhasil. |
+| `forge deploy -e development` | PASS — versi 2.2.0 | Deployment development berhasil (dijalankan pemilik proyek, 2 Des). **Catatan:** deploy v2.2.0 terjadi sebelum fix route Forge (path manipulation) — perlu redeploy lagi. |
 | `forge install` | PASS | Aplikasi berhasil diinstal pada situs Jira development. |
 | `forge tunnel` | PASS | Fungsi berhasil dibundel dan tunnel berjalan. |
 | Jira global page | PASS — scaffold | Halaman aplikasi berhasil dimuat di Jira. |
-| Jira workload retrieval | NOT VERIFIED | Belum ada implementasi pengambilan data Jira. |
+| Jira data retrieval (frontend) | PARTIAL | Live v2.4.0+: proyek `KAN` dan board `KAN board (simple)` termuat; `getSprints` gagal `Jira API 400: The board does not support sprints` — board `simple` memang tidak support sprint. Sudah ditangani: `supportsSprintAnalysis` mencegah pemanggilan `getSprints` untuk non-scrum + state informatif di UI; menunggu redeploy. |
 | KVS runtime read/write | NOT VERIFIED | Kode storage tersedia, tetapi pengujian runtime belum dicatat. |
 
 ### Interpretation
@@ -159,7 +172,16 @@ Scope tersebut harus ditinjau kembali ketika integrasi Jira mulai diimplementasi
 | `src/index.ts` | Entry point resolver. |
 | `src/shared/types.ts` | Tipe data bersama. |
 | `src/shared/calculations.ts` | Fungsi perhitungan workload. |
+| `src/shared/jiraTypes.ts` | Tipe data Jira bersama (project, board, sprint, issue, ServiceResult). |
+| `src/shared/jiraMapping.ts` | Mapper murni response Jira → tipe internal. |
+| `src/shared/pagination.ts` | Helper paginasi startAt/token untuk Jira Cloud. |
+| `src/shared/jiraErrors.ts` | Klasifikasi ServiceError → kategori UI (permission/not-found/rate-limited/dll). |
+| `src/shared/safePath.ts` | Validasi parameter path route Jira (tolak `/ \ ? # ..` dan varian encoding). |
+| `src/shared/boardCapabilities.ts` | `supportsSprintAnalysis` — hanya board `scrum` yang didukung alur sprint (board `simple`/`kanban` tidak, terverifikasi live). |
+| `src/services/jiraClient.ts` | Klien `api.asUser().requestJira()` + `JiraApiError`. |
+| `src/services/jiraService.ts` | Service akuisisi data Jira (projects, boards, sprints, issues, fields). |
 | `src/storage/settingsStore.ts` | Akses penyimpanan settings. |
+| `src/storage/fieldCache.ts` | Cache deteksi field Story Points di KVS (TTL 24 jam). |
 | `static/codegeist-aura/` | Source frontend Custom UI. |
 | `static/codegeist-aura/build/` | Hasil build frontend. |
 | `tests/` | Unit test. |
@@ -214,7 +236,7 @@ Tunnel digunakan untuk pengembangan dan pengamatan request runtime. Tunnel bukan
 
 ### 7.1 Jira Data Integration
 
-Pengambilan proyek, sprint, issue, dan anggota tim belum diimplementasikan. Karena itu, belum ada hasil workload yang bersumber dari Jira.
+Service, mapper, paginasi, resolver, wrapper frontend, dan komponen UI `JiraExplorer` telah diimplementasikan dan teruji via mock/unit test (57 test). Gap yang ditemukan dan diperbaiki: `App.tsx` sebelumnya hanya memanggil `getAppInfo` — resolver Stage 2 tidak pernah dipanggil dari frontend, sehingga dashboard menampilkan placeholder statis meskipun backend sudah ada. Setelah perbaikan, frontend memanggil `getBootstrap` saat mount dan merambat ke board/sprint/issue sesuai pilihan pengguna. **Namun, belum ada satu pun respons Jira Cloud nyata yang berhasil** — uji live v2.2.0 menghasilkan error Forge "Disallowing path manipulation attempt". Penyebab sudah diidentifikasi dan diperbaiki: `jiraClient.get(path: string)` meneruskan string path mentah ke `route`${path}``, sehingga seluruh path+query (yang mengandung `/`, `?`, `&`) dianggap satu parameter path dan ditolak Forge. Perbaikan: `JiraClient.get()` kini menerima `Route` yang dibangun di call site via tagged template `route` dengan struktur tetap; `boardId`/`sprintId` divalidasi `assertSafePathParam` sebelum interpolasi; query param di-encode otomatis oleh Forge. Diverifikasi via 8 regression test. Uji live v2.3.0 kemudian menunjukkan `getBootstrap` **berhasil** (proyek KAN tampil) tetapi `getBoards` gagal `Jira API 400: ... key 'undefined'` — penyebab kedua: `bridge.ts` membungkus argumen `invoke()` dengan `{ payload: {...} }`, padahal signature `invoke(key, payload)` langsung menjadikan argumen kedua sebagai `req.payload`; sehingga `req.payload.projectKeyOrId` = `undefined`. Perbaikan: payload dikirim langsung + validasi input `invalid-input` di `jiraService` (projectKeyOrId non-kosong, boardId/sprintId integer positif) — diverifikasi 4 regression test, **menunggu redeploy**. Varian paginasi endpoint issue sprint (`startAt` vs `nextPageToken`) belum diketahui varian mana yang dipakai situs dev; kode menangani keduanya secara otomatis. Temuan live terbaru: board `simple` tidak mendukung sprint (error Jira 400) — ditangani via `supportsSprintAnalysis` di frontend; jalur issue untuk board non-scrum belum diimplementasikan (di luar cakupan Stage 2).
 
 ### 7.2 Workload Calculation
 
@@ -249,9 +271,11 @@ Forge CLI memberikan peringatan terkait penggunaan Node.js 26. Penggunaan Node.j
 | Resolver `getSettings` | PENDING | Hasil pembacaan settings dari aplikasi Jira. |
 | Resolver `setSettings` | PENDING | Hasil penyimpanan dan pembacaan ulang settings. |
 | Forge KVS | PENDING | Pengujian read/write pada runtime. |
-| Jira project retrieval | NOT IMPLEMENTED | Implementasi dan respons Jira. |
-| Sprint retrieval | NOT IMPLEMENTED | Implementasi dan respons Jira. |
-| Issue retrieval | NOT IMPLEMENTED | Implementasi, paginasi, dan respons Jira. |
+| Jira project retrieval | IMPLEMENTED — mock-verified | `getProjects`/`getBootstrap`; menunggu respons Jira nyata. |
+| Board retrieval | IMPLEMENTED — mock-verified | `getBoards`; menunggu respons Jira nyata. |
+| Sprint retrieval | IMPLEMENTED — mock-verified | `getSprints`; menunggu respons Jira nyata. |
+| Issue retrieval | IMPLEMENTED — mock-verified | `getSprintIssues` dengan paginasi ganda + dedup; menunggu respons Jira nyata. |
+| Field metadata | IMPLEMENTED — mock-verified | `getStoryPointsField` + cache KVS; menunggu respons Jira nyata. |
 | Workload report | NOT IMPLEMENTED | Hasil perhitungan dari sprint uji. |
 | Overload detection | NOT IMPLEMENTED | Hasil deteksi dan issue evidence. |
 | Unassigned detection | NOT IMPLEMENTED | Daftar issue tanpa assignee. |

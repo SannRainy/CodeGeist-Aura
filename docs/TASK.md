@@ -48,19 +48,28 @@ Prinsip dan batasan proyek mengacu pada [ARCHITECTURE.md](ARCHITECTURE.md), [REQ
 
 ## Tahap 2 — Jira API Integration & Data Acquisition
 
-- [ ] Buat `src/services/jiraService.ts` untuk mengambil metadata proyek dan daftar board atau sprint menggunakan Jira REST API.
-- [ ] Ambil daftar sprint dari board yang dapat diakses pengguna.
-- [ ] Ambil issue dalam sprint melalui `GET /rest/agile/1.0/sprint/{id}/issue`.
-- [ ] Tangani paginasi menggunakan parameter `startAt` dan `maxResults`.
-- [ ] Ambil metadata field melalui `GET /rest/api/3/field` untuk mendeteksi field Story Points.
-- [ ] Ambil informasi pengguna berdasarkan `accountId` untuk menampilkan nama anggota tim.
-- [ ] Implementasikan resolver `getBootstrap` untuk mengembalikan proyek dan sprint yang dapat diakses pengguna.
-- [ ] Implementasikan resolver `getSprintIssues` untuk mengambil issue dari sprint terpilih.
-- [ ] Tangani respons Jira 403, 404, dan 429 dengan pesan error yang dapat dipahami frontend.
-- [ ] Pastikan akses Jira menggunakan konteks pengguna yang sesuai dan tidak melewati izin Jira.
-- [ ] Catat contoh respons Jira yang telah disanitasi di `CONTEXT.md`.
+> Status: **diimplementasikan & teruji via mock — verifikasi Jira Cloud
+> menunggu deploy** (lihat CONTEXT.md §7). Jangan anggap integrasi berhasil
+> di Jira sampai resolver dipanggil dari aplikasi terinstal.
+> Frontend `JiraExplorer` sudah memanggil `getBootstrap`/`getBoards`/
+> `getSprints`/`getSprintIssues`/`getStoryPointsField` dan menampilkan
+> data Jira nyata; verifikasi visual di Jira menunggu redeploy.
 
-**Kriteria keluar:** aplikasi dapat mengambil proyek, sprint, anggota, dan issue dari Jira secara nyata melalui resolver.
+- [x] `src/services/jiraService.ts`: `getProjects` (`/rest/api/3/project/search`), `getBoards` (`/rest/agile/1.0/board`), `getSprints` (`/rest/agile/1.0/board/{id}/sprint`), `getSprintIssues` (`/rest/agile/1.0/sprint/{id}/issue`), `getStoryPointsField` (`/rest/api/3/field`) — semua via `api.asUser().requestJira()` — **bukti**: `tests/jiraService.test.ts` 14 test lulus
+- [x] Daftar sprint dari board dengan filter state (`active`/`future`/`closed`) — **bukti**: `getSprints` + test
+- [x] Paginasi ganda: `startAt`/`maxResults`+`isLast` **dan** `nextPageToken` — deteksi otomatis dari respons pertama; dedup issue by `id`; `maxPages=50`; error halaman pertama = gagal, error tengah = `complete:false` — **bukti**: `tests/pagination.test.ts` + `jiraService.test.ts`
+- [x] Metadata field via `GET /rest/api/3/field` → deteksi Story Points berbasis heuristik nama (tanpa asumsi ID, kandidat ditampilkan); cache KVS 24 jam (`cache:fields:story-points`) — **bukti**: `detectStoryPointsField` + test cache
+- [x] Informasi pengguna: identitas assignee diambil dari payload issue (`accountId` sebagai identifier utama, `displayName` hanya tampilan) — tanpa panggilan user individual
+- [x] Resolver `getBootstrap`, `getBoards`, `getSprints`, `getSprintIssues`, `getStoryPointsField` + wrapper frontend `bridge.ts` — **bukti**: `src/index.ts`, `bridge.ts`
+- [x] Error Jira 401/403/404/429 → `JiraApiError` → `ServiceResult { ok:false, error:{code,message,status} }` — **bukti**: test error-path
+- [x] Seluruh akses via `api.asUser()`; tidak ada `asApp`, tidak ada scope tulis — **bukti**: `src/services/jiraClient.ts`, `manifest.yml`
+- [x] Frontend memanggil resolver dan menampilkan data Jira: cascading project→board→sprint→issues di `JiraExplorer.tsx`; loading/empty/error/permission states via `classifyServiceError` (`src/shared/jiraErrors.ts`) — **bukti**: build Vite PASS, 7 test `jiraErrors.test.ts` lulus
+- [x] Perbaikan route Forge: seluruh request Jira dibangun via tagged template `route` dengan struktur tetap; hanya parameter path individual yang divalidasi (`assertSafePathParam`); query param di-encode otomatis oleh Forge — **bukti**: 8 regression test `route construction` di `tests/jiraService.test.ts` lulus
+- [x] Penanganan board tanpa dukungan sprint: `supportsSprintAnalysis` (`src/shared/boardCapabilities.ts`) — hanya board `scrum` yang memicu `getSprints`; board `kanban`/`simple` menampilkan state informatif tanpa memanggil endpoint sprint — **bukti**: `tests/boardCapabilities.test.ts` 6 test lulus; verifikasi live board `simple` menunggu redeploy
+- [x] Perbaikan payload `invoke()`: argumen kedua `invoke(key, payload)` langsung menjadi `req.payload` — bug `{ payload: {...} }` menyebabkan `projectKeyOrId=undefined` (error Jira 400) diperbaiki di `getBoards`/`getSprints`/`getSprintIssues`/`setSettings`; validasi input `invalid-input` ditambahkan di service — **bukti**: 4 regression test `input validation` lulus (KAN, boardId/sprintId invalid, tanpa request `undefined`); verifikasi live menunggu redeploy
+- [ ] **Respons Jira nyata tersanitasi di CONTEXT.md** — menunggu deploy development + install (sisa Tahap 1)
+
+**Kriteria keluar:** aplikasi dapat mengambil proyek, sprint, anggota, dan issue dari Jira secara nyata melalui resolver — **belum terpenuhi hingga deploy dev site**.
 
 ## Tahap 3 — Capacity & Workload Calculation
 

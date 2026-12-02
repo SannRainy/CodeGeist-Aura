@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { getAppInfo } from './services/bridge';
+import JiraExplorer from './components/JiraExplorer';
 import type { AppInfo } from '../../../src/shared/types';
 
 const NAV_ITEMS = [
@@ -67,20 +68,7 @@ export default function App() {
         </header>
 
         <section className="content">
-          <div className="placeholder-card">
-            <h2>Ringkasan Beban Kerja</h2>
-            <p>
-              Fondasi Forge sudah aktif. Integrasi data Jira (proyek, sprint,
-              beban kerja, overload, dan tugas belum ditugaskan) akan
-              diimplementasikan pada Stage 3 sesuai{' '}
-              <code>docs/ARCHITECTURE.md</code> dan{' '}
-              <code>docs/ROADMAP.md</code>.
-            </p>
-            <p className="muted">
-              Tidak ada data Jira yang ditampilkan pada tahap ini — aplikasi
-              belum mengambil data dari Jira.
-            </p>
-          </div>
+          <JiraExplorer />
         </section>
       </main>
     </div>

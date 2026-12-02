@@ -157,6 +157,8 @@ Jalankan validasi berikut dari root repository:
     npm run lint
     npm run build
     forge lint
+    forge deploy -e development
+    forge tunnel
 
 ### Forge Development
 

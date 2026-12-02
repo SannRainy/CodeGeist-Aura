@@ -1,0 +1,79 @@
+import type { ServiceError } from './jiraTypes';
+
+/**
+ * Klasifikasi error ServiceResult menjadi kategori UI.
+ * Pure function — tidak bergantung pada Forge API, aman untuk unit test
+ * dan dipakai ulang oleh frontend Custom UI.
+ */
+export type ServiceErrorKind =
+  | 'invalid-input' // input resolver tidak valid — bukan error Jira
+  | 'permission' // 401/403 — pengguna tidak punya akses
+  | 'not-found' // 404 — resource tidak ada
+  | 'rate-limited' // 429 — throttle, bisa dicoba lagi
+  | 'network' // koneksi/request gagal
+  | 'api' // error Jira API lain (5xx, response tidak valid, dll)
+  | 'unknown';
+
+export interface ClassifiedServiceError {
+  kind: ServiceErrorKind;
+  /** Judul singkat untuk banner error. */
+  title: string;
+  /** Pesan untuk pengguna, sudah termasuk saran tindakan. */
+  message: string;
+}
+
+export function classifyServiceError(error: ServiceError): ClassifiedServiceError {
+  switch (error.code) {
+    case 'invalid-input':
+      return {
+        kind: 'invalid-input',
+        title: 'Input tidak valid',
+        message: error.message || 'Parameter yang dikirim tidak valid.',
+      };
+    case 'unauthorized':
+    case 'forbidden':
+      return {
+        kind: 'permission',
+        title: 'Akses Jira ditolak',
+        message:
+          'Anda tidak memiliki izin untuk mengambil data ini dari Jira. ' +
+          'Periksa permission akun Anda atau hubungi administrator situs.',
+      };
+    case 'not-found':
+      return {
+        kind: 'not-found',
+        title: 'Data tidak ditemukan',
+        message:
+          'Resource Jira yang diminta tidak ditemukan. ' +
+          'Board atau sprint mungkin sudah dihapus atau dipindahkan.',
+      };
+    case 'rate-limited':
+      return {
+        kind: 'rate-limited',
+        title: 'Terlalu banyak permintaan',
+        message:
+          'Jira membatasi laju permintaan (rate limit). ' +
+          'Tunggu beberapa saat lalu coba lagi.',
+      };
+    case 'network-error':
+      return {
+        kind: 'network',
+        title: 'Koneksi gagal',
+        message:
+          'Tidak dapat terhubung ke Jira. Periksa koneksi Anda lalu coba lagi.',
+      };
+    case 'jira-api-error':
+    case 'invalid-response':
+      return {
+        kind: 'api',
+        title: 'Kesalahan Jira API',
+        message: error.message || 'Terjadi kesalahan saat mengambil data dari Jira.',
+      };
+    default:
+      return {
+        kind: 'unknown',
+        title: 'Terjadi kesalahan',
+        message: error.message || 'Terjadi kesalahan yang tidak diketahui.',
+      };
+  }
+}
