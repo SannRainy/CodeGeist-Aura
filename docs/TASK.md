@@ -125,21 +125,25 @@ Prinsip dan batasan proyek mengacu pada [ARCHITECTURE.md](ARCHITECTURE.md), [REQ
 
 ## Tahap 5 — Deterministic Work Redistribution Recommendations
 
-- [ ] Implementasikan algoritma rekomendasi di `src/shared/recommendations.ts`.
-- [ ] Gunakan algoritma greedy dengan urutan kandidat yang stabil dan dapat diuji.
-- [ ] Prioritaskan issue unassigned yang memenuhi kriteria rekomendasi.
-- [ ] Pertimbangkan issue dari anggota overload sebagai kandidat redistribusi.
-- [ ] Pilih penerima berdasarkan utilisasi terendah dan kapasitas tersisa.
-- [ ] Sertakan `issueKey`, `fromMember`, `toMember`, dan alasan pada setiap rekomendasi.
-- [ ] Tampilkan estimasi utilisasi sebelum dan sesudah rekomendasi jika datanya tersedia.
-- [ ] Batasi jumlah rekomendasi yang ditampilkan, dengan nilai awal maksimal lima.
-- [ ] Pastikan rekomendasi bersifat advisory dan tidak mengubah assignee atau data Jira.
-- [ ] Sediakan tautan untuk membuka issue terkait di Jira.
-- [ ] Tambahkan unit test determinisme: input yang sama harus menghasilkan output yang sama.
-- [ ] Uji kasus ketika tidak ada anggota yang memiliki kapasitas tersisa.
-- [ ] Catat contoh output rekomendasi di `CONTEXT.md`.
+- [x] Implementasikan algoritma rekomendasi di `src/shared/recommendations.ts` — **bukti**: `buildRecommendations(analysis, options)` pure function; `RecommendationReport`/`RedistributionRecommendation`/`SkippedReason`; 37 unit test.
+- [x] Gunakan algoritma greedy dengan urutan kandidat yang stabil dan dapat diuji — **bukti**: satu urutan evaluasi = urutan hasil (unassigned → issue overloaded; `estimateValue desc` → `issueKey asc`); tidak ada ranking ulang; determinisme diuji deep-equal.
+- [x] Prioritaskan issue unassigned yang memenuhi kriteria rekomendasi — **bukti**: grup kandidat unassigned diproses lebih dulu dengan `fromMember: null`; teruji di level pure dan service.
+- [x] Pertimbangkan issue dari anggota overload sebagai kandidat redistribusi — **bukti**: hanya `classification === 'overloaded'` yang menjadi sumber; sumber divalidasi ulang per kandidat terhadap proyeksi terbaru (`sumber-tidak-lagi-overload`).
+- [x] Pilih penerima berdasarkan utilisasi terendah dan kapasitas tersisa — **bukti**: `utilAfter` proyeksi terendah, tie-break `accountId`; kapasitas saran boleh dengan penanda; anti-overload `< overloadPercent` presisi penuh.
+- [x] Sertakan `issueKey`, `fromMember`, `toMember`, dan alasan pada setiap rekomendasi — **bukti**: field kontrak + `reason` deterministik Bahasa Indonesia.
+- [x] Tampilkan estimasi utilisasi sebelum dan sesudah rekomendasi jika datanya tersedia — **bukti**: `sourceUtilizationBefore/After` (null untuk unassigned) + `recipientUtilizationBefore/After`.
+- [x] Batasi jumlah rekomendasi yang ditampilkan, dengan nilai awal maksimal lima — **bukti**: `maxRecommendations` default 5 sebagai batas penerimaan; kandidat setelah batas tidak dievaluasi.
+- [x] Pastikan rekomendasi bersifat advisory dan tidak mengubah assignee atau data Jira — **bukti**: tidak ada mutasi Jira; disclaimer advisory di `RecommendationsPanel`; read-only terjaga.
+- [x] Sediakan tautan untuk membuka issue terkait di Jira — **bukti**: `browseUrl` diteruskan dari `IssueEvidence` ke rekomendasi; `IssueLink`/`router.open`.
+- [x] Tambahkan unit test determinisme: input yang sama harus menghasilkan output yang sama — **bukti**: test deep-equal + 37 test `recommendations.test.ts` (termasuk hardening non-finite estimate & `maxRecommendations` invalid).
+- [x] Uji kasus ketika tidak ada anggota yang memiliki kapasitas tersisa — **bukti**: test `tidak-ada-penerima-kapasitas`, `capacity===0`, satu anggota, unknown utilization.
+- [x] Catat contoh output rekomendasi di `CONTEXT.md` — **bukti**: live verification — KAN-4 → Sannrainy, utilisasi penerima 33,3% → 66,7% (deploy v3.8.0, disetujui owner).
+- [x] Integrasi backend (5c): `getSprintRecommendations` di `workloadService` reuse `fetchSprintIssuesData`, resolver + `bridge.ts` — **bukti**: 7 test service baru; suite 210/210.
+- [x] Integrasi frontend (5d): `RecommendationsPanel` di bawah `WorkloadPanel` — loading/error/empty state, banner `partialData`, daftar skipped, disclaimer advisory — **bukti**: live verification disetujui owner.
 
-**Kriteria keluar:** rekomendasi memiliki alasan yang jelas, dapat diuji ulang, dan tidak melakukan mutasi terhadap Jira.
+**Aturan bisnis Stage 5 (disetujui owner, FINAL v4):** sumber hanya anggota `overloaded` + unassigned unfinished; satu urutan evaluasi sekaligus urutan hasil; `maxRecommendations` = batas rekomendasi berhasil (bukan kandidat dievaluasi); validasi sumber per kandidat → `sumber-tidak-lagi-overload`; mantan sumber boleh menjadi penerima; kapasitas saran boleh dengan penanda; `partialData` tetap menampilkan rekomendasi + banner; estimasi non-finite/null/≤0 → `tanpa-estimasi`.
+
+**Kriteria keluar:** rekomendasi memiliki alasan yang jelas, dapat diuji ulang, dan tidak melakukan mutasi terhadap Jira — **terpenuhi** (210/210 test PASS; live verification KAN-4 → Sannrainy disetujui owner).
 
 ## Tahap 6 — Dashboard, Capacity Settings & Team Reports
 

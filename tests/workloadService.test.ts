@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Route } from '@forge/api';
-import { getSprintWorkload } from '../src/services/workloadService';
+import {
+  getSprintRecommendations,
+  getSprintWorkload,
+} from '../src/services/workloadService';
 import { JiraApiError, type JiraClient } from '../src/services/jiraClient';
 import { defaultSettings, type AppSettings } from '../src/shared/types';
 
@@ -113,6 +116,148 @@ describe('getSprintWorkload', () => {
     const result = await getSprintWorkload(client, 1, deps());
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error.code).toBe('forbidden');
+  });
+});
+
+describe('getSprintRecommendations', () => {
+  /** Settings: acc-1 kapasitas 10 (overloaded 100%), acc-2 kapasitas 20. */
+  const recSettings = () => {
+    const s = defaultSettings();
+    s.capacity['42'] = {
+      'acc-1': { capacity: 10, isSuggested: false },
+      'acc-2': { capacity: 20, isSuggested: false },
+    };
+    return s;
+  };
+
+  /**
+   * acc-1 overloaded (10/10=100%), acc-2 longgar (1/20), PROJ-3 unassigned.
+   * acc-2 wajib punya issue agar terdaftar sebagai member.
+   */
+  const recIssues = () => [
+    issue('1', 'PROJ-1'),
+    issue('2', 'PROJ-2'),
+    issue('3', 'PROJ-3', { assignee: null }),
+    issue('4', 'PROJ-4', {
+      assignee: { accountId: 'acc-2', displayName: 'Bob' },
+      customfield_10016: 1,
+    }),
+  ];
+
+  it('end-to-end: rekomendasi dihasilkan, unassigned diprioritaskan', async () => {
+    const client = clientWithIssues(recIssues());
+    const result = await getSprintRecommendations(client, 42, deps(recSettings()));
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      const r = result.data;
+      expect(r.partialData).toBe(false);
+      expect(r.estimationUnit).toBe('story points');
+      expect(r.maxRecommendations).toBe(5);
+      // Unassigned dulu, lalu issue overloaded; PROJ-2 skipped karena
+      // sumber sudah turun di bawah ambang setelah PROJ-1 dipindah.
+      expect(r.recommendations.map((x) => x.issueKey)).toEqual([
+        'PROJ-3',
+        'PROJ-1',
+      ]);
+      expect(r.recommendations[0].fromMember).toBeNull();
+      expect(r.recommendations[0].toMember.accountId).toBe('acc-2');
+      expect(r.recommendations[1].fromMember?.accountId).toBe('acc-1');
+      expect(r.skipped).toEqual([
+        { issueKey: 'PROJ-2', reason: 'sumber-tidak-lagi-overload' },
+      ]);
+    }
+  });
+
+  it('sprintId tidak valid → invalid-input tanpa request', async () => {
+    const client = clientWithIssues([]);
+    const result = await getSprintRecommendations(client, -3, deps());
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error.code).toBe('invalid-input');
+    expect(client.get).not.toHaveBeenCalled();
+  });
+
+  it('loadSettings gagal → storage-error', async () => {
+    const client = clientWithIssues(recIssues());
+    const result = await getSprintRecommendations(client, 42, {
+      fieldCache: null,
+      loadSettings: vi.fn(async () => {
+        throw new Error('storage down');
+      }),
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error.code).toBe('storage-error');
+  });
+
+  it('error Jira diteruskan sebagai ServiceResult gagal', async () => {
+    const client: JiraClient = {
+      get: vi.fn(async () => {
+        throw new JiraApiError('forbidden', 403, 'forbidden');
+      }),
+    };
+    const result = await getSprintRecommendations(client, 1, deps());
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error.code).toBe('forbidden');
+  });
+
+  it('sprint tanpa overload/unassigned → output valid kosong', async () => {
+    const settings = defaultSettings();
+    settings.capacity['42'] = {
+      'acc-1': { capacity: 20, isSuggested: false },
+    };
+    const client = clientWithIssues([issue('1', 'PROJ-1')]);
+    const result = await getSprintRecommendations(client, 42, deps(settings));
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.data.recommendations).toEqual([]);
+      expect(result.data.skipped).toEqual([]);
+      expect(result.data.partialData).toBe(false);
+    }
+  });
+
+  it('pagination tidak lengkap → partialData true', async () => {
+    // Mode nextPageToken: token berulang → stoppedReason empty-next-token.
+    const responses = [
+      { issues: recIssues(), nextPageToken: 'tok-1' },
+      { issues: [], nextPageToken: 'tok-1' },
+    ];
+    let call = 0;
+    const client: JiraClient = {
+      get: vi.fn(async (jiraRoute: Route) => {
+        const path = jiraRoute.value;
+        if (path.includes('/rest/api/3/field')) return spFieldMeta;
+        if (path.includes('/issue?')) {
+          return responses[Math.min(call++, responses.length - 1)];
+        }
+        throw new JiraApiError(`no mock for ${path}`, 404, 'not-found');
+      }),
+    };
+    const result = await getSprintRecommendations(
+      client,
+      42,
+      deps(recSettings()),
+    );
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.data.partialData).toBe(true);
+      // Rekomendasi tetap dihasilkan dari data parsial.
+      expect(result.data.recommendations.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('opsi maxRecommendations diteruskan ke algoritma', async () => {
+    const client = clientWithIssues(recIssues());
+    const result = await getSprintRecommendations(
+      client,
+      42,
+      deps(recSettings()),
+      { maxRecommendations: 1 },
+    );
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.data.maxRecommendations).toBe(1);
+      expect(result.data.recommendations).toHaveLength(1);
+      expect(result.data.recommendations[0].issueKey).toBe('PROJ-3');
+    }
   });
 });
 

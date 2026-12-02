@@ -2,6 +2,11 @@ import type { JiraClient } from './jiraClient';
 import { getSprintIssues, type SprintIssuesOptions } from './jiraService';
 import { buildWorkloadReport, type WorkloadReport } from '../shared/workload';
 import { buildSprintAnalysis, type SprintAnalysis } from '../shared/analysis';
+import {
+  buildRecommendations,
+  type RecommendationOptions,
+  type RecommendationReport,
+} from '../shared/recommendations';
 import type { ServiceResult, SprintIssuesData } from '../shared/jiraTypes';
 import type { AppSettings } from '../shared/types';
 import type { FieldCache } from '../storage/fieldCache';
@@ -160,4 +165,39 @@ export async function getSprintAnalysis(
   );
   const analysis = buildSprintAnalysis(report, settings.data.thresholds);
   return { ok: true, data: analysis };
+}
+
+/**
+ * Rekomendasi redistribusi workload untuk sebuah sprint (Stage 5).
+ * Reuse pipeline fetchSprintIssuesData yang sama — satu fetch issue
+ * per request; murni komputasi di atas SprintAnalysis, read-only.
+ */
+export async function getSprintRecommendations(
+  client: JiraClient,
+  sprintId: number,
+  deps: WorkloadDeps,
+  options?: RecommendationOptions,
+): Promise<ServiceResult<RecommendationReport>> {
+  const invalid = validateSprintId(sprintId);
+  if (invalid) return invalid;
+
+  const settings = await loadAppSettings(deps);
+  if (!settings.ok) return settings;
+
+  const issuesResult = await fetchSprintIssuesData(
+    client,
+    sprintId,
+    settings.data,
+    deps,
+  );
+  if (!issuesResult.ok) return issuesResult;
+
+  const report = buildWorkloadReport(
+    issuesResult.data,
+    settings.data,
+    sprintId,
+  );
+  const analysis = buildSprintAnalysis(report, settings.data.thresholds);
+  const recommendations = buildRecommendations(analysis, options);
+  return { ok: true, data: recommendations };
 }

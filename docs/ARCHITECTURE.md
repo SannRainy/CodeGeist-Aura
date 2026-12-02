@@ -122,10 +122,18 @@ It creates a Forge Resolver instance and registers the following handlers:
 | `getAppInfo` | Returns application name, version, and description. |
 | `getSettings` | Loads application settings. |
 | `setSettings` | Persists application settings. |
+| `getBootstrap` | Lists Jira projects accessible to the current user. |
+| `getBoards` | Lists boards for a project. |
+| `getSprints` | Lists sprints for a board. |
+| `getSprintIssues` | Returns sprint issues with pagination metadata. |
+| `getStoryPointsField` | Detects the Story Points field (KVS-cached). |
+| `getSprintWorkload` | Builds the Stage 3 workload report for a sprint. |
+| `getSprintAnalysis` | Builds the Stage 4 sprint analysis (classification, evidence, unassigned). |
+| `getSprintRecommendations` | Builds Stage 5 redistribution recommendations (advisory, read-only). |
 
 The exported handler is connected to the `resolver` function declared in `manifest.yml`.
 
-The current resolver implementation does not yet provide Jira project, sprint, or issue retrieval operations.
+Jira data resolvers accept an optional `siteUrl` payload value (sourced from `view.getContext()` on the frontend) so the backend can validate and derive issue browse URLs. `getSprintWorkload`, `getSprintAnalysis`, and `getSprintRecommendations` share the same `fetchSprintIssuesData` pipeline in `workloadService.ts` — one Jira issue fetch per request, including the optional Story Points field override pass.
 
 ### 4.3 Shared Code
 
@@ -291,19 +299,19 @@ The calculation engine must handle missing estimates, missing capacities, empty 
 
 ### 6.4 Redistribution Recommendations
 
-The recommendation engine is intended to generate deterministic suggestions using workload, capacity, and issue-level evidence.
+The recommendation engine is implemented as a pure, deterministic module at `src/shared/recommendations.ts` (`buildRecommendations`), consuming the Stage 4 `SprintAnalysis`.
 
-Each recommendation must include:
+Each recommendation includes:
 
-- Issue identifier.
-- Current assignee, when applicable.
-- Suggested recipient.
-- Workload value and unit.
-- Reason for the recommendation.
+- Issue identifier (`issueKey`) and summary.
+- Current assignee (`fromMember`, `null` for unassigned placement suggestions).
+- Suggested recipient (`toMember`).
+- Workload value and unit (`estimateValue`, `estimateUnit`).
+- Reason for the recommendation, plus before/after utilization estimates.
+
+The algorithm uses a single candidate ordering (unassigned first, then issues from `overloaded` members; `estimateValue` desc → `issueKey` asc) that is also the output order, a sequential workload simulation, per-candidate source re-validation, a recipient anti-overload check, and a default cap of five accepted recommendations. Skipped candidates are reported with explicit reasons, and `partialData` flags reports built on incomplete issue data.
 
 Recommendations are advisory only. The engine must not execute Jira issue assignment or other mutations.
-
-The algorithm and its constraints must be specified and tested independently before UI integration.
 
 ## 7. Data Ownership and Persistence
 
@@ -467,13 +475,13 @@ The following constraints apply to implementation:
 | Settings resolver handlers | Implemented |
 | Forge KVS settings integration | Implemented at storage layer |
 | Frontend and resolver connection | Verified |
-| Jira project retrieval | Not implemented |
-| Sprint and issue retrieval | Not implemented |
-| Workload analysis pipeline | Not implemented |
-| Capacity-based utilization | Not implemented |
-| Overload detection | Not implemented |
-| Unassigned-work analysis | Not implemented |
-| Redistribution engine | Not implemented |
+| Jira project retrieval | Implemented |
+| Sprint and issue retrieval | Implemented |
+| Workload analysis pipeline | Implemented |
+| Capacity-based utilization | Implemented |
+| Overload detection | Implemented |
+| Unassigned-work analysis | Implemented |
+| Redistribution engine | Implemented |
 | Team reporting | Not implemented |
 
 Status must be updated only when implementation evidence is available.

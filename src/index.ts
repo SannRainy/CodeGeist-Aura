@@ -14,7 +14,11 @@ import {
   getSprints,
   getStoryPointsField,
 } from './services/jiraService';
-import { getSprintAnalysis, getSprintWorkload } from './services/workloadService';
+import {
+  getSprintAnalysis,
+  getSprintRecommendations,
+  getSprintWorkload,
+} from './services/workloadService';
 
 /**
  * Entry point fungsi Forge — diekspos via modul `function` di manifest.yml.
@@ -113,6 +117,30 @@ resolver.define(
       loadSettings,
       siteUrl: payloadSiteUrl(req.payload),
     });
+  },
+);
+
+/**
+ * Rekomendasi redistribusi workload untuk sebuah sprint (Stage 5).
+ * Advisory read-only: tidak mengubah assignee/data Jira.
+ * maxRecommendations opsional dari payload (divalidasi di service).
+ */
+resolver.define(
+  'getSprintRecommendations',
+  async (req: {
+    payload: { sprintId: number; siteUrl?: string; maxRecommendations?: unknown };
+  }) => {
+    const max = req.payload.maxRecommendations;
+    return getSprintRecommendations(
+      createUserJiraClient(),
+      req.payload.sprintId,
+      {
+        fieldCache: createKvsFieldCache(),
+        loadSettings,
+        siteUrl: payloadSiteUrl(req.payload),
+      },
+      typeof max === 'number' ? { maxRecommendations: max } : undefined,
+    );
   },
 );
 

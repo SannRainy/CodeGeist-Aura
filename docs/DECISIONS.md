@@ -450,6 +450,45 @@ Stage 4 mengubah `WorkloadReport` menjadi analisis yang dapat ditindaklanjuti. B
 
 ---
 
+## ADR-012: Algoritma Rekomendasi Redistribusi (Stage 5)
+
+**Status:** Decided — Approved by project owner (Stage 5, FINAL v4)
+
+### Konteks
+
+Stage 5 menambahkan rekomendasi redistribusi workload yang deterministik di atas `SprintAnalysis` Stage 4. Owner menetapkan aturan algoritma melalui beberapa ronde audit perencanaan; seluruh keputusan berikut telah disetujui dan diimplementasikan di `src/shared/recommendations.ts`.
+
+### Keputusan
+
+1. **Satu urutan untuk evaluasi dan tampilan.** Urutan kandidat sekaligus menjadi urutan `recommendations[]` yang ditampilkan — tidak ada ranking atau sorting ulang setelah simulasi.
+2. **Prioritas kandidat.** Issue unassigned unfinished diproses lebih dahulu (`fromMember: null`, rekomendasi penempatan), kemudian issue dari anggota `classification === 'overloaded'`. Watch/on-track bukan sumber.
+3. **Urutan dalam grup.** `estimateValue` descending, lalu `issueKey` ascending; `estimateValue` null/non-finite/≤0 diurutkan terendah dan dicatat `skipped 'tanpa-estimasi'`.
+4. **`maxRecommendations` = batas penerimaan.** Default 5; iterasi `break` setelah jumlah rekomendasi berhasil mencapai batas. Kandidat yang belum dievaluasi tidak masuk `skipped` dan tidak memengaruhi simulasi.
+5. **Validasi sumber per kandidat.** Sebelum issue dari anggota overloaded dievaluasi, proyeksi utilisasi sumber saat itu dicek; jika `< overloadPercent` → `skipped 'sumber-tidak-lagi-overload'` (dicatat eksplisit, bukan di-drop diam-diam).
+6. **Simulasi berurutan.** `projWorkload` per anggota diperbarui dua arah tiap rekomendasi diterima; before/after utilization direkam pada state simulasi tepat saat rekomendasi dibuat.
+7. **Penerima.** `capacity > 0` valid, bukan anggota sumber itu sendiri, dan utilisasi proyeksi setelah pemindahan `< overloadPercent` (presisi penuh). Pilihan: `utilAfter` terendah, tie-break `accountId` asc. Anggota yang sebelumnya menjadi sumber boleh menjadi penerima jika proyeksi terbaru memenuhi syarat.
+8. **Kapasitas saran sebagai penerima.** Diizinkan tetapi selalu ditandai (`recipientCapacityIsSuggested`, `involvesSuggestedCapacity`, label "· kapasitas saran" pada reason/UI) — tidak disebut kapasitas aktual atau overload terkonfirmasi. Anti-overload tetap memakai angka kapasitas yang sama dengan simulasi.
+9. **`partialData`.** `analysis.complete === false` → `partialData: true`; rekomendasi tetap ditampilkan dengan banner peringatan data parsial — tidak dibatasi atau dibuang.
+10. **Advisory read-only.** Tidak ada mutasi assignee/data Jira; perubahan dilakukan manual oleh pengguna. UI menampilkan disclaimer sesuai SPEC 4.4.
+11. **Unit estimasi.** Semua `estimateValue` berada dalam unit mode laporan (`estimationUnit`); tidak ada pencampuran satuan.
+
+### Alasan
+
+- Urutan tunggal evaluasi=tampilan menghilangkan ambiguitas prioritas unassigned dan membuat `maxRecommendations` berlaku pada hasil yang benar-benar ditampilkan.
+- Validasi sumber per kandidat mencegah rekomendasi berlebih dari anggota yang sudah turun di bawah ambang — sesuai maksud "anggota overload" sebagai sumber.
+- `skipped` eksplisit menjaga transparansi: setiap kandidat yang dievaluasi terakuntansi dengan alasan spesifik.
+- Kapasitas saran tetap dipakai karena merupakan estimasi beban riil tim; penanda mencegah kesimpulan yang terlalu kuat.
+- Data parsial tetap ditampilkan karena membatasi akan menyembunyikan nilai analisis; banner menjaga agar tidak diklaim lengkap.
+
+### Konsekuensi
+
+- `RecommendationReport` memuat `recommendations` (urutan penerimaan), `skipped` + `SKIPPED_REASON_LABEL`, `partialData`, `maxRecommendations`, `estimationUnit`.
+- `estimateValue` non-finite (NaN/±Infinity) diperlakukan `tanpa-estimasi` melalui `Number.isFinite` eksplisit — hasil audit hardening.
+- Resolver `getSprintRecommendations` menerima `maxRecommendations` opsional dari payload (divalidasi di service; non-number diabaikan).
+- Sumber kandidat `overloaded`-saja berarti anggota `watch` tidak pernah direkomendasikan sebagai sumber — keputusan disengaja sesuai checklist TASK.md.
+
+---
+
 ## 11. Keputusan Umum yang Berlaku
 
 Selain ADR di atas, seluruh pengembangan mengikuti prinsip berikut:

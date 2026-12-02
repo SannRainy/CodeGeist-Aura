@@ -416,6 +416,63 @@ body {
   font-size: 15px;
 }
 
+.recommendation-disclaimer {
+  background: var(--ds-surface, #f4f5f7);
+  border: 1px solid var(--color-neutral-200);
+  border-radius: 4px;
+  padding: 8px 12px;
+  font-size: 13px;
+}
+
+.recommendation-list {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.recommendation-item {
+  border: 1px solid var(--color-neutral-200);
+  border-radius: 6px;
+  padding: 10px 14px;
+}
+
+.recommendation-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.recommendation-flow {
+  margin: 6px 0 2px;
+  font-size: 14px;
+}
+
+.recommendation-util {
+  margin: 0;
+  font-size: 12px;
+}
+
+.recommendation-reason {
+  margin: 6px 0 0;
+  font-size: 13px;
+}
+
+.skipped-section {
+  margin-top: 12px;
+  border-top: 1px solid var(--color-neutral-200);
+  padding-top: 8px;
+  font-size: 13px;
+}
+
+.skipped-section summary {
+  cursor: pointer;
+  color: var(--color-neutral-700, #44546f);
+}
+
 @media (max-width: 900px) {
   .app-shell {
     flex-direction: column;

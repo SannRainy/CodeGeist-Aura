@@ -13,6 +13,7 @@ import type {
   StoryPointsFieldDetection,
 } from '../../../../src/shared/jiraTypes';
 import type { SprintAnalysis } from '../../../../src/shared/analysis';
+import type { RecommendationReport } from '../../../../src/shared/recommendations';
 import type { WorkloadReport } from '../../../../src/shared/workload';
 
 /**
@@ -111,4 +112,14 @@ export async function getSprintAnalysis(
     sprintId,
     siteUrl: await getSiteUrl(),
   })) as ServiceResult<SprintAnalysis>;
+}
+
+/** Rekomendasi redistribusi workload sprint (Stage 5, advisory read-only). */
+export async function getSprintRecommendations(
+  sprintId: number,
+): Promise<ServiceResult<RecommendationReport>> {
+  return (await invoke('getSprintRecommendations', {
+    sprintId,
+    siteUrl: await getSiteUrl(),
+  })) as ServiceResult<RecommendationReport>;
 }

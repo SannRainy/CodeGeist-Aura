@@ -12,6 +12,7 @@ import {
   supportsSprintAnalysis,
 } from '../../../../src/shared/boardCapabilities';
 import WorkloadPanel from './WorkloadPanel';
+import RecommendationsPanel from './RecommendationsPanel';
 import IssueLink from './IssueLink';
 import type { ServiceError } from '../../../../src/shared/jiraTypes';
 import type {
@@ -379,7 +380,10 @@ export default function JiraExplorer() {
       </section>
 
       {sprintId !== null && !boardLacksSprintSupport && (
-        <WorkloadPanel sprintId={sprintId} />
+        <>
+          <WorkloadPanel sprintId={sprintId} />
+          <RecommendationsPanel sprintId={sprintId} />
+        </>
       )}
     </div>
   );
