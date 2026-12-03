@@ -17,6 +17,8 @@ import ContextSelector from './components/ContextSelector';
 import Dashboard from './components/Dashboard';
 import JiraExplorer from './components/JiraExplorer';
 import RecommendationsPanel from './components/RecommendationsPanel';
+import SettingsPanel from './components/SettingsPanel';
+import TeamReport from './components/TeamReport';
 import UnassignedPanel from './components/UnassignedPanel';
 import PlaceholderView from './components/PlaceholderView';
 import type { AppInfo } from '../../../src/shared/types';
@@ -238,12 +240,8 @@ export default function App() {
                     stage="pilih board Scrum + sprint"
                   />
                 ))}
-              {activeView === 'report' && (
-                <PlaceholderView title="Laporan Tim" stage="6d" />
-              )}
-              {activeView === 'settings' && (
-                <PlaceholderView title="Pengaturan" stage="6c" />
-              )}
+              {activeView === 'report' && <TeamReport />}
+              {activeView === 'settings' && <SettingsPanel />}
             </div>
           </section>
         </main>

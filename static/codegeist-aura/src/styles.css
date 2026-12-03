@@ -507,6 +507,31 @@ body {
   color: var(--color-neutral-700);
 }
 
+/* ---------- Team Report (Stage 6d) ---------- */
+
+.report-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 0 12px;
+}
+
+.report-preview {
+  background: var(--color-neutral-50);
+  border: 1px solid var(--color-neutral-200);
+  border-radius: 6px;
+  padding: 12px 14px;
+  font-family: 'SFMono-Regular', Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 480px;
+  overflow-y: auto;
+  user-select: text;
+  margin: 0;
+}
+
 .unassigned-section {
   margin-top: 16px;
   border-top: 1px solid var(--color-neutral-200);
