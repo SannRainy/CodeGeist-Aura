@@ -14,6 +14,7 @@ import {
   type SprintContextValue,
 } from './sprintContext';
 import ContextSelector from './components/ContextSelector';
+import Dashboard from './components/Dashboard';
 import JiraExplorer from './components/JiraExplorer';
 import RecommendationsPanel from './components/RecommendationsPanel';
 import UnassignedPanel from './components/UnassignedPanel';
@@ -217,9 +218,7 @@ export default function App() {
           <section className="content">
             <div className="view-stack">
               <ContextSelector />
-                {activeView === 'dashboard' && (
-                <PlaceholderView title="Dashboard" stage="6b" />
-              )}
+                {activeView === 'dashboard' && <Dashboard />}
               {activeView === 'sprint' && <JiraExplorer />}
               {activeView === 'unassigned' &&
                 (sprintId !== null && !boardLacksSprintSupport ? (

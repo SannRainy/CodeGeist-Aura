@@ -33,7 +33,7 @@ function ErrorBanner({ error }: { error: ServiceError }) {
   );
 }
 
-function formatWorkload(value: number, unit: string): string {
+export function formatWorkload(value: number, unit: string): string {
   const rounded = Math.round(value * 10) / 10;
   return `${Number.isInteger(rounded) ? rounded : rounded.toFixed(1)} ${unit}`;
 }
@@ -44,7 +44,7 @@ function formatEstimate(e: IssueEvidence): string {
   return `${Number.isInteger(v) ? v : v.toFixed(1)} ${e.estimateUnit}`;
 }
 
-function ClassificationBadge({
+export function ClassificationBadge({
   classification,
   suggested,
 }: {
