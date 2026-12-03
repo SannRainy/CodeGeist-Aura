@@ -526,6 +526,40 @@ Stage 6 mengubah aplikasi dari satu halaman panjang menjadi multi-view: Dashboar
 
 ---
 
+## ADR-014: Validasi Server-side, Error Mapping Murni, dan Postur Keamanan Stage 7
+
+**Status:** Decided — Approved by project owner (persetujuan per substage 7a–7e)
+
+### Konteks
+
+Audit baseline Stage 7 menemukan celah: `setSettings` menyimpan payload apa adanya ke KVS tanpa validasi server-side (mode estimasi malformed bisa masuk storage), status error Jira dipetakan di dalam `jiraClient` yang sulit diuji langsung, dan belum ada coverage edge/scale serta audit keamanan/permission formal. Owner menyetujui perbaikan bertahap 7a–7e.
+
+### Keputusan
+
+1. **Error mapping dipindahkan ke pure helper.** `classifyJiraStatus` di `src/shared/jiraErrors.ts` memetakan status HTTP → kode error (`401/403`→permission, `404`→not-found, `429`→rate-limited, lainnya→`jira-api-error`). `JiraApiError` menurunkan `code` dari `status` bila code tidak diberikan; `classifyServiceError` tetap menjadi satu-satunya pemetaan error→UI.
+2. **Tidak ada retry/backoff untuk 429.** Respons `rate-limited` ditampilkan apa adanya; retry menjadi tanggung jawab pengguna. Konsisten dengan model Forge function per-invoke dan menghindari retry storm.
+3. **Settings divalidasi server-side sebelum write.** `sanitizeAppSettings` (pure, `settingsOps.ts`) memvalidasi seluruh payload — estimation mode, capacity (>0 finite atau null), thresholds (finite ≥0), key prototype-pollution (`__proto__`/`constructor`/`prototype`) — dan melempar error untuk payload invalid. `setSettings` resolver menolak payload invalid **sebelum** `saveSettings`.
+4. **`loadSettings` men-sanitasi data tersimpan.** Data KVS yang malformed/kortup jatuh ke `defaultSettings()` (fallback, bukan error); kegagalan baca KVS sendiri tetap dipropagasikan sebagai error storage — dibedakan dari data invalid.
+5. **Coverage edge/scale ditambah tanpa mengubah algoritma.** `edgeCases.test.ts` (27 anggota, sprint tidak biasa, estimasi edge) + `settingsStore.test.ts` (KVS mock in-memory) + test recommendation edge. Nul perubahan perilaku produksi pada 7c.
+6. **Seluruh scope manifest dipertahankan.** Audit 7d mengidentifikasi `read:jira-user` dan `read:jql:jira` tidak terpakai, tetapi penghapusan memerlukan keputusan owner terpisah — manifest tidak diubah selama Stage 7.
+7. **Temuan Low/Info tidak diperbaiki dalam Stage 7.** Echo error body Jira (300 char) dan estimasi negatif yang tidak di-clamp tetap sebagai temuan terdokumentasi, bukan perubahan perilaku yang disetujui diam-diam.
+
+### Alasan
+
+- Validasi di resolver (bukan hanya frontend) menutup jalur bypass — frontend bisa dipalsukan atau diakses langsung via invoke.
+- Pure helper membuat seluruh mapping error dapat diuji tanpa mock `@forge/api`, selaras prinsip business logic terpisah dari platform.
+- Fallback defaults untuk data KVS korup mencegah satu payload rusak melumpuhkan seluruh aplikasi; propagasi error KVS menjaga kegagalan infrastruktur tetap terlihat.
+- Menjaga scope yang tidak terpakai (daripada menghapus sepihak) menghormati boundary permission yang memerlukan approval eksplisit.
+
+### Konsekuensi
+
+- File berubah Stage 7: `src/shared/jiraErrors.ts`, `src/services/jiraClient.ts`, `src/index.ts`, `src/storage/settingsStore.ts`, `src/shared/settingsOps.ts`; test: `jiraErrors.test.ts`, `jiraService.test.ts`, `settingsOps.test.ts`, `workload.test.ts`, `edgeCases.test.ts` (baru), `settingsStore.test.ts` (baru), `recommendations.test.ts`.
+- Test suite tumbuh 249 → 299 (16 file); seluruh test Stage 1–6 tetap PASS.
+- `setSettings` kini dapat menolak payload yang sebelumnya diterima — breaking change internal yang disengaja dan terdokumentasi; UI tidak mengirim payload invalid.
+- Tanpa deploy Stage 7; kode baru akan ikut deploy berikutnya (Stage 8).
+
+---
+
 ## 11. Keputusan Umum yang Berlaku
 
 Selain ADR di atas, seluruh pengembangan mengikuti prinsip berikut:

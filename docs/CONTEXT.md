@@ -26,7 +26,7 @@ Snapshot: 3 Desember 2026
 | 4. Overload & Unassigned Detection | VERIFIED — live | `buildSprintAnalysis` + resolver `getSprintAnalysis` + `WorkloadPanel`; diverifikasi owner bersama verifikasi live Stage 5d (deploy v3.8.0, 3 Des). |
 | 5. Recommendations | VERIFIED — live | `buildRecommendations` + `getSprintRecommendations` + `RecommendationsPanel`; 37 unit test + 7 test service; contoh live: KAN-4 → Sannrainy, utilisasi penerima 33,3% → 66,7% (deploy v3.8.0, disetujui owner, 3 Des). |
 | 6. Dashboard, Settings & Reports | IMPLEMENTED — deployed v3.12.0 | App shell view-switcher + `SprintContext` global (6a, VERIFIED live v3.9.0); Dashboard KPI + member cards (6b); Settings kapasitas/estimasi/threshold (6c); Team Report deterministik + Copy Summary (6d). Deploy v3.9.0–v3.12.0 oleh owner; persetujuan owner diterima. Screenshot per layar belum dicatat. |
-| 7. Validation, Testing & Compliance | PARTIAL | Pengujian lokal dan Forge lint telah lulus. Pengujian fungsional live Tahap 3–6 sudah dilakukan sesuai evidence yang tersedia; pengujian edge-case khusus Tahap 7 (skenario 403/404/429, lebih dari 20 anggota, sprint kosong, dan validasi lainnya dalam TASK.md) belum dilakukan. |
+| 7. Validation, Testing & Compliance | IMPLEMENTED — verified lokal | 7a error-mapping murni + no-retry; 7b `sanitizeAppSettings` validasi server-side sebelum KVS write; 7c edge/scale/storage tests; 7d security & permission audit (2 scope tidak terpakai, temuan Low/Info terdokumentasi); 7e dokumentasi. 299/299 test PASS; typecheck/lint/build/forge lint PASS. Tanpa perubahan perilaku UI atau Jira mutation; tanpa deploy Stage 7. Live respons 403/404/429 ke Jira nyata tidak dapat dipaksakan — NOT VERIFIED live. |
 | 8. Deployment, Demo & Submission | NOT STARTED | Deployment development selesai. Deployment production dan deliverable submission belum diverifikasi. |
 
 ### Current Product State
@@ -43,8 +43,8 @@ Implementasi yang telah tersedia:
 - Dashboard analitik (`Dashboard.tsx` + `buildDashboardSummary` di `src/shared/dashboard.ts`) — diimplementasikan pada Stage 6b.
 
 Implementasi yang belum tersedia:
-- Pengujian runtime KVS read/write tersendiri (editor kapasitas dan reset sudah dipakai pada verifikasi live; Settings Stage 6c menulis estimasi/threshold/kapasitas melalui KVS yang sama — persistensi live belum diverifikasi per layar oleh owner).
 - Screenshot bukti visual tiap layar Stage 6 (belum diambil).
+- Verifikasi live per layar untuk Stage 6b–6d dan respons error Jira 403/404/429 yang nyata (tidak dapat dipaksakan; unit/contract coverage tersedia).
 
 Implementasi Stage 2 yang telah tersedia (2 Des):
 - `src/services/jiraService.ts` — getProjects, getBoards, getSprints, getSprintIssues, getStoryPointsField.
@@ -62,6 +62,7 @@ Implementasi Stage 2 yang telah tersedia (2 Des):
 - Tahap 4 (2 Des): `src/shared/analysis.ts` (`buildSprintAnalysis`, `classifyMember`, `sanitizeThresholds`, tipe `SprintAnalysis`/`MemberAnalysis`/`IssueEvidence` — pure), `MemberWorkload.issues` + `utilizationExact` (record issue untuk evidence; utilisasi presisi penuh untuk klasifikasi), `browseUrl` pada `JiraIssueRecord` via `browseUrlFromSelf` di `jiraMapping.ts` (validasi https + host `*.atlassian.net` atau gateway `api.atlassian.com/ex/jira/{cloudId}` dengan `siteUrl` tepercaya + tanpa kredensial/port + path issue + id cocok), `getSprintAnalysis` di `workloadService.ts` (fetch issue dipakai bersama dengan `getSprintWorkload` — tidak ada fetch ganda), resolver `getSprintAnalysis`, `bridge.ts` wrapper (mengirim `siteUrl` dari `view.getContext()`), `WorkloadPanel.tsx` (badge klasifikasi + evidence `<details>` + section unassigned), `IssueLink.tsx` (tautan issue shared: tabel Issue Sprint + evidence + unassigned), `tests/analysis.test.ts` (55).
 - Tahap 5 (3 Des): `src/shared/recommendations.ts` (`buildRecommendations` + tipe `RecommendationReport`/`RedistributionRecommendation`/`SkippedReason` — pure, deterministik, hardening nilai non-finite), `getSprintRecommendations` di `workloadService.ts` (reuse `fetchSprintIssuesData` — satu fetch issue per request), resolver `getSprintRecommendations` (payload opsional `maxRecommendations`), `bridge.ts` wrapper, `RecommendationsPanel.tsx` (daftar rekomendasi + banner `partialData` + skipped + disclaimer advisory) di bawah `WorkloadPanel`, `tests/recommendations.test.ts` (37) + 7 test service baru.
 - Tahap 6 (3 Des): app shell view-switcher state tanpa URL routing + `SprintContext` global (`sprintContext.ts`, `ContextSelector.tsx`, `sprintSelection.ts`); view Dashboard (`Dashboard.tsx` + `src/shared/dashboard.ts` — KPI + member cards + CSS utilization bars dengan marker 100%); view Tugas Belum Ditugaskan (`UnassignedPanel.tsx` + `UnassignedIssueList.tsx`); view Rekomendasi; view Pengaturan (`SettingsPanel.tsx` — mode estimasi per `projectId`, threshold, kapasitas per sprint via helper `settingsOps.ts` baru: `setCapacityOverride`/`setEstimationMode`/`setThresholds`/`isValidCapacityValue`); view Laporan Tim (`TeamReport.tsx` + `src/shared/reportText.ts` — generator plain-text deterministik, `generatedAt` eksplisit, Copy Summary + fallback clipboard/manual); `PlaceholderView` untuk view belum diimplementasikan (sudah tidak dipakai pada 3 Des — semua view Stage 6 aktif). Test baru: `sprintSelection.test.ts` (4), `dashboard.test.ts` (10), `reportText.test.ts` (13), `settingsOps.test.ts` (+12 → 18).
+- Tahap 7 (3 Des): hardening & validasi — `classifyJiraStatus` pure di `jiraErrors.ts` (7a); `sanitizeAppSettings` validasi server-side sebelum KVS write + `loadSettings` sanitasi data tersimpan (7b); `tests/edgeCases.test.ts` + `tests/settingsStore.test.ts` + test recommendations edge → 299/299 (7c); audit keamanan read-only — `api.asUser()` tunggal, nol mutasi/egress/secret, 2 scope tidak terpakai, temuan Low/Info (7d); sinkronisasi dokumentasi + ADR-014 (7e). Tanpa perubahan perilaku UI, tanpa Jira mutation, tanpa deploy.
 
 Dashboard kini terhubung ke data `SprintAnalysis` melalui `getSprintAnalysis`; laporan tim tersedia sebagai plain text yang dapat disalin.
 
@@ -77,7 +78,7 @@ Dashboard kini terhubung ke data `SprintAnalysis` melalui `getSprintAnalysis`; l
 | `git log --oneline` | PASS | Commit awal `5340618 Initialize Aura Forge application`. |
 | `git remote -v` | PASS | Remote GitHub `SannRainy/CodeGeist-Aura` terkonfigurasi. |
 | `npm run typecheck` | PASS | TypeScript selesai tanpa error. |
-| `npm test` | PASS — 249/249 | 14 test files: 8 calculations + 8 pagination + 7 jiraErrors + 20 jiraMapping + 26 jiraService + 6 boardCapabilities + 18 workload + 13 workloadService + 61 analysis + 18 settingsOps + 37 recommendations + 4 sprintSelection + 10 dashboard + 13 reportText (3 Des). |
+| `npm test` | PASS — 299/299 | 16 test files: 8 calculations + 8 pagination + 17 jiraErrors + 20 jiraMapping + 33 jiraService + 6 boardCapabilities + 18 workload + 13 workloadService + 61 analysis + 29 settingsOps + 41 recommendations + 4 sprintSelection + 10 dashboard + 13 reportText + 10 edgeCases + 8 settingsStore (3 Des, Stage 7e). |
 | `npm run lint` | PASS | ESLint selesai tanpa error. |
 | `npm run build` | PASS | Vite menghasilkan build Custom UI; frontend bundle `index-DAS3PvDs.js` 262.98 kB (3 Des, Stage 6d + koreksi kosmetik). |
 | `forge lint` | PASS | Output: `No issues found` — log terminal dikonfirmasi owner, 3 Des. |
@@ -252,7 +253,7 @@ Service, mapper, paginasi, resolver, wrapper frontend, dan komponen UI `JiraExpl
 
 ### 7.3 Capacity Storage
 
-Lapisan kode Forge KVS tersedia untuk settings. Perilaku penyimpanan dan pembacaan data saat aplikasi berjalan di Jira masih perlu diuji.
+Lapisan kode Forge KVS tersedia untuk settings. Storage layer kini diuji via mock `@forge/kvs` in-memory (Stage 7c); persistensi runtime live pada layar Settings belum diverifikasi per layar oleh owner.
 
 ### 7.4 Dashboard
 
@@ -274,11 +275,11 @@ Forge CLI memberikan peringatan terkait penggunaan Node.js 26. Penggunaan Node.j
 
 | Item | Status | Bukti yang Diperlukan |
 |---|---|---|
-| Data uji Jira | PENDING | Proyek, sprint, issue, dan anggota yang dapat diakses. |
+| Data uji Jira | USED | Proyek KAN, sprint, dan issue nyata digunakan pada verifikasi live Stage 3–6 (2–3 Des). |
 | Resolver `getAppInfo` | PARTIAL | Bukti respons runtime dari Jira. |
-| Resolver `getSettings` | PENDING | Hasil pembacaan settings dari aplikasi Jira. |
-| Resolver `setSettings` | PENDING | Hasil penyimpanan dan pembacaan ulang settings. |
-| Forge KVS | PENDING | Pengujian read/write pada runtime. |
+| Resolver `getSettings` | PARTIAL | Dipakai `SettingsPanel` (6c, deployed v3.11.0); verifikasi persistensi live per layar belum dicatat owner. |
+| Resolver `setSettings` | PARTIAL | Validasi server-side ditambahkan Stage 7b; verifikasi persistensi live per layar belum dicatat owner. |
+| Forge KVS | PARTIAL | `settingsStore`/`fieldCache` diuji via mock in-memory (Stage 7c, `settingsStore.test.ts`); editor kapasitas & field cache dipakai live. |
 | Jira project retrieval | VERIFIED — live | `getProjects`/`getBootstrap`; proyek KAN termuat di Jira (2 Des) dan digunakan Stage 3–6. |
 | Board retrieval | VERIFIED — live | `getBoards`; board proyek KAN termuat di Jira (2 Des). |
 | Sprint retrieval | VERIFIED — live | `getSprints`; sprint board Scrum termuat dan dipakai analisis Stage 3–6. |
@@ -329,6 +330,11 @@ Format catatan baru:
 | 3 Des 2026 | Stage 6c — Capacity Settings | `npm run typecheck`, `npm test`, `npm run lint`, `npm run build`; `forge lint`; deploy v3.11.0 (log owner) | PASS — 236/236 test (+12 `settingsOps.test.ts`); koreksi audit: cancelled guard `loadSettings`, refresh analysis pasca-simpan, rebuild `capacityDrafts` | `settingsOps.ts`, `SettingsPanel.tsx`, `App.tsx`, `tests/settingsOps.test.ts` |
 | 3 Des 2026 | Stage 6d — Team Report | `npm run typecheck`, `npm test`, `npm run lint`, `npm run build`; `forge lint`; deploy v3.12.0 (log owner) | PASS — 249/249 test (13 test `reportText.test.ts`); koreksi kosmetik: reset `copyState` per sprint | `reportText.ts`, `TeamReport.tsx`, `App.tsx`, `styles.css` |
 | 3 Des 2026 | Stage 6 — Persetujuan owner | Review laporan per substage | APPROVED — "setuju" setelah deploy v3.12.0 | Commit owner `6274ea9` |
+| 3 Des 2026 | Stage 7a — Error-path hardening | `npm run typecheck`, `npm test`, `npm run lint`, `npm run build`; `forge lint` | PASS — 266/266 test (10 test `classifyJiraStatus` parameterized + 7 service-level error-mapping) | `src/shared/jiraErrors.ts`, `src/services/jiraClient.ts`, `tests/jiraErrors.test.ts`, `tests/jiraService.test.ts` |
+| 3 Des 2026 | Stage 7b — Settings validation | `npm run typecheck`, `npm test`, `npm run lint`, `npm run build`; `forge lint` | PASS — 277/277 test (+11 test `sanitizeAppSettings` di `settingsOps.test.ts`) | `src/shared/settingsOps.ts`, `src/index.ts`, `src/storage/settingsStore.ts`, `tests/settingsOps.test.ts`, `tests/workload.test.ts` |
+| 3 Des 2026 | Stage 7c — Edge/scale/storage tests | `npm run typecheck`, `npm test`, `npm run lint`, `npm run build`; `forge lint` | PASS — 299/299 test (16 file); koreksi: blok test duplikat di `workload.test.ts` dihapus → file identik HEAD | `tests/edgeCases.test.ts`, `tests/settingsStore.test.ts`, `tests/recommendations.test.ts` |
+| 3 Des 2026 | Stage 7d — Security & permission audit | Audit read-only kode aktual | PASS — tanpa Critical/High/Medium; 2 scope tidak terpakai (`read:jira-user`, `read:jql:jira`), 3 Low + 3 Info | Laporan audit; `manifest.yml` tidak diubah |
+| 3 Des 2026 | Stage 7e — Compliance & dokumentasi | `npm test`, `npm run typecheck`, `npm run lint`, `npm run build`; `forge lint`; `git diff --check` | PASS — dokumentasi disinkronkan; ADR-014 | `COMPLIANCE.md`, `TASK.md`, `CONTEXT.md`, `DECISIONS.md`, `ARCHITECTURE.md` |
 
 Jangan mengganti hasil pengujian lama tanpa menyimpan konteks perubahan. Jika suatu fitur berubah dari belum terverifikasi menjadi terverifikasi, catat bukti pengujian barunya.
 

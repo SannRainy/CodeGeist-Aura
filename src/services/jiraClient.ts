@@ -1,5 +1,6 @@
 import api, { type Route } from '@forge/api';
 import type { ServiceError } from '../shared/jiraTypes';
+import { classifyJiraStatus } from '../shared/jiraErrors';
 
 /**
  * Klien HTTP minimal ke Jira Cloud REST API.
@@ -20,19 +21,17 @@ export class JiraApiError extends Error {
   constructor(
     message: string,
     public readonly status?: number,
-    public readonly code: ServiceError['code'] = 'jira-api-error',
+    code?: ServiceError['code'],
   ) {
     super(message);
     this.name = 'JiraApiError';
+    // Tanpa code eksplisit → turunkan dari status HTTP agar
+    // pemetaan status→kode selalu konsisten (satu sumber: classifyJiraStatus).
+    this.code =
+      code ??
+      (status !== undefined ? classifyJiraStatus(status) : 'jira-api-error');
   }
-}
-
-function classifyStatus(status: number): ServiceError['code'] {
-  if (status === 401) return 'unauthorized';
-  if (status === 403) return 'forbidden';
-  if (status === 404) return 'not-found';
-  if (status === 429) return 'rate-limited';
-  return 'jira-api-error';
+  public readonly code: ServiceError['code'];
 }
 
 /** Buat klien Jira untuk request sebagai pengguna saat ini (asUser). */
@@ -45,7 +44,6 @@ export function createUserJiraClient(): JiraClient {
         throw new JiraApiError(
           `Jira API ${response.status}: ${body.slice(0, 300)}`,
           response.status,
-          classifyStatus(response.status),
         );
       }
       return response.json();

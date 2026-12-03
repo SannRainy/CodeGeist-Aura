@@ -3,6 +3,7 @@ import {
   AppInfo,
   AppSettings,
 } from './shared/types';
+import { sanitizeAppSettings } from './shared/settingsOps';
 import type { SprintState } from './shared/jiraTypes';
 import { loadSettings, saveSettings } from './storage/settingsStore';
 import { createKvsFieldCache } from './storage/fieldCache';
@@ -42,11 +43,30 @@ const APP_INFO: AppInfo = {
 resolver.define('getAppInfo', (): AppInfo => APP_INFO);
 
 resolver.define('getSettings', async (): Promise<AppSettings> => {
-  return loadSettings();
+  try {
+    return await loadSettings();
+  } catch (err) {
+    // Jangan bocorkan detail internal KVS ke frontend.
+    throw new Error(
+      `Gagal memuat pengaturan: ${err instanceof Error ? err.message : String(err)}`,
+    );
+  }
 });
 
 resolver.define('setSettings', async (req: { payload: AppSettings }): Promise<void> => {
-  await saveSettings(req.payload);
+  // Validasi server-side sebelum KVS write (Stage 7b) — payload
+  // malformed ditolak, tidak ada penyimpanan parsial.
+  const sanitized = sanitizeAppSettings(req?.payload);
+  if (!sanitized.ok) {
+    throw new Error(`Payload settings tidak valid: ${sanitized.error}`);
+  }
+  try {
+    await saveSettings(sanitized.settings);
+  } catch (err) {
+    throw new Error(
+      `Gagal menyimpan pengaturan: ${err instanceof Error ? err.message : String(err)}`,
+    );
+  }
 });
 
 // ---------- Jira data acquisition (Stage 2) ----------

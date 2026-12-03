@@ -3,6 +3,7 @@ import {
   AppSettings,
   defaultSettings,
 } from '../shared/types';
+import { sanitizeAppSettings } from '../shared/settingsOps';
 
 /**
  * Penyimpanan pengaturan aplikasi via Forge KVS.
@@ -22,11 +23,16 @@ export async function loadSettings(): Promise<AppSettings> {
   }
   // Gabungkan dengan default untuk menangani key yang belum ada
   // (mis. settings tersimpan sebelum field thresholds diperkenalkan).
-  return {
+  const merged: AppSettings = {
     ...defaultSettings(),
     ...stored,
     thresholds: { ...defaultSettings().thresholds, ...stored.thresholds },
   };
+  // Defense-in-depth (Stage 7b): data tersimpan yang malformed
+  // (mis. ditulis sebelum validasi server-side ada) dinormalisasi;
+  // jika tetap tidak valid → fallback ke default, bukan data korup.
+  const sanitized = sanitizeAppSettings(merged);
+  return sanitized.ok ? sanitized.settings : defaultSettings();
 }
 
 export async function saveSettings(settings: AppSettings): Promise<void> {

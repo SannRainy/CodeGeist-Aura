@@ -1,6 +1,23 @@
 import type { ServiceError } from './jiraTypes';
 
 /**
+ * Petakan HTTP status Jira ke ServiceError code.
+ * Pure function — dipakai oleh jiraClient (backend) dan dapat diuji
+ * langsung tanpa mengimpor @forge/api.
+ *
+ * Keputusan operasional (Stage 7a): TIDAK ada retry/backoff otomatis.
+ * Status 429 dipetakan ke 'rate-limited' dan pengguna mencoba kembali
+ * secara manual — sesuai perilaku existing, bukan perubahan runtime.
+ */
+export function classifyJiraStatus(status: number): ServiceError['code'] {
+  if (status === 401) return 'unauthorized';
+  if (status === 403) return 'forbidden';
+  if (status === 404) return 'not-found';
+  if (status === 429) return 'rate-limited';
+  return 'jira-api-error';
+}
+
+/**
  * Klasifikasi error ServiceResult menjadi kategori UI.
  * Pure function — tidak bergantung pada Forge API, aman untuk unit test
  * dan dipakai ulang oleh frontend Custom UI.

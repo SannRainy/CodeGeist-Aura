@@ -148,10 +148,10 @@ Shared source code contains types and calculation utilities used by the applicat
 | `recommendations.ts` | `buildRecommendations` — Stage 5 deterministic redistribution (pure). |
 | `dashboard.ts` | `buildDashboardSummary` — Stage 6b KPI/member-card aggregation over `SprintAnalysis` (pure). |
 | `reportText.ts` | `buildReportText` — Stage 6d deterministic team-report plain-text generator; `generatedAt` is an explicit parameter (pure). |
-| `settingsOps.ts` | Immutable `AppSettings` operations: `removeCapacityOverride`, `setCapacityOverride`, `setEstimationMode`, `setThresholds`, `isValidCapacityValue` (pure). |
+| `settingsOps.ts` | Immutable `AppSettings` operations: `removeCapacityOverride`, `setCapacityOverride`, `setEstimationMode`, `setThresholds`, `isValidCapacityValue`, `sanitizeAppSettings` — server-side validation (pure). |
 | `sprintSelection.ts` | `pickDefaultSprint` — deterministic default sprint selection (pure). |
 | `boardCapabilities.ts` | `supportsSprintAnalysis` / `boardTypeLabel` — board-type capability helpers. |
-| `jiraTypes.ts`, `jiraMapping.ts`, `jiraErrors.ts`, `jiraService`-adjacent types | Jira API contracts, mappers, error classification. |
+| `jiraTypes.ts`, `jiraMapping.ts`, `jiraErrors.ts`, `jiraService`-adjacent types | Jira API contracts, mappers, error classification (`classifyJiraStatus` HTTP-status→code mapping + `classifyServiceError` code→UI, pure). |
 | `pagination.ts` | Jira pagination helpers with partial-data markers. |
 
 Calculation behavior must remain deterministic and independently testable. Business rules for workload aggregation and recommendations are fixed by ADR-011 and ADR-012 and must not change without owner approval.
@@ -162,9 +162,11 @@ Location: `src/storage/settingsStore.ts`
 
 The storage module provides the settings operations used by the resolver.
 
-The application uses Forge KVS rather than a separately managed database.
+The application uses Forge KVS rather than a separately managed database. Exactly two keys exist: `settings:app` (application configuration) and `cache:fields:story-points` (field-detection cache, TTL 24 jam) via `src/storage/fieldCache.ts`.
 
-Capacity configuration and other persistent application preferences belong to this storage boundary. Their final key structure and data model must be documented alongside their implementation.
+Capacity configuration and other persistent application preferences belong to this storage boundary. No Jira issue data is persisted.
+
+The `setSettings` resolver validates the payload with `sanitizeAppSettings` (pure, `src/shared/settingsOps.ts`) **before** writing to KVS — invalid payloads are rejected and never reach storage. `loadSettings` re-sanitizes stored data: malformed stored data falls back to defaults, while KVS read failures propagate as storage errors. Storage is scoped per app installation on the Jira site (shared across users of that installation; ADR-013/ADR-014).
 
 ## 5. Runtime and Request Flow
 
@@ -209,6 +211,7 @@ Frontend
    v
 Forge Resolver
    |
+   | sanitizeAppSettings(payload) — reject invalid before storage
    v
 settingsStore.saveSettings()
    |
@@ -216,7 +219,7 @@ settingsStore.saveSettings()
 Forge KVS
 ```
 
-These handlers exist in the current backend. Full settings interaction and persistence behavior must be verified through application-level tests before being treated as complete functionality.
+Handlers verified by unit tests (299/299 suite, 16 files). Settings payload validation and storage behavior are covered by `sanitizeAppSettings` tests and `settingsStore` tests with an in-memory `@forge/kvs` mock; live persistence per screen remains to be verified by the owner (Stage 7 has no deployment).
 
 ## 6. Target Jira Data Pipeline
 
@@ -494,6 +497,9 @@ The following constraints apply to implementation:
 | Dashboard (KPI + member cards) | Implemented |
 | Capacity/estimation/threshold settings | Implemented |
 | Team reporting | Implemented |
+| Server-side settings validation | Implemented — Stage 7b |
+| Error-path classification (`classifyJiraStatus`) | Implemented — Stage 7a |
+| Security & permission audit | Implemented — Stage 7d (read-only; 2 unused scopes pending owner decision) |
 
 Status must be updated only when implementation evidence is available.
 

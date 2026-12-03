@@ -520,3 +520,56 @@ describe('buildRecommendations — kontrak output', () => {
     expect(r1).toEqual(r2);
   });
 });
+
+// ---------- Stage 7c: edge cases tambahan ----------
+
+describe('buildRecommendations — edge cases Stage 7c', () => {
+  it('semua issue unassigned + penerima eligible → rekomendasi tetap dihasilkan', () => {
+    // Tanpa anggota overloaded, unassigned tetap menjadi sumber kandidat
+    // (kontrak Stage 5: sumber = overloaded + unassigned unfinished).
+    const ok = member('acc-b', 'Bob', 3, 10);
+    const r = buildRecommendations(
+      analysis([ok], [ev('U-1', 2), ev('U-2', 3)]),
+    );
+    expect(r.recommendations.length).toBeGreaterThan(0);
+    expect(r.recommendations.every((rec) => rec.issueKey.startsWith('U-'))).toBe(true);
+  });
+
+  it('tidak ada overloaded & tidak ada unassigned → output kosong', () => {
+    const ok = member('acc-a', 'Alice', 5, 10, { evidence: [ev('A-1', 5)] });
+    const r = buildRecommendations(analysis([ok]));
+    expect(r.recommendations).toEqual([]);
+    expect(r.skipped).toEqual([]);
+  });
+
+  it('kandidat estimasi sama → urutan deterministik by issueKey', () => {
+    const src = member('acc-a', 'Alice', 25, 10, {
+      evidence: [ev('A-9', 4), ev('A-1', 4), ev('A-5', 4)],
+    });
+    // Kapasitas besar agar ketiga kandidat (4+4+4) masih di bawah ambang;
+    // sumber 25/10 tetap overloaded setelah -12 → 13/10 = 130%.
+    const dst = member('acc-b', 'Bob', 2, 20);
+    const r = buildRecommendations(analysis([src, dst]));
+    // Estimate sama → issueKey asc: A-1, A-5, A-9.
+    expect(r.recommendations.map((rec) => rec.issueKey)).toEqual([
+      'A-1',
+      'A-5',
+      'A-9',
+    ]);
+  });
+
+  it('source tidak lagi overloaded → sisa kandidat skipped sumber-tidak-lagi-overload', () => {
+    // Satu overloaded dengan dua issue kecil: setelah pemindahan pertama
+    // sumber turun di bawah ambang → kandidat berikutnya diskip.
+    const src = member('acc-a', 'Alice', 10.5, 10, {
+      evidence: [ev('A-1', 1), ev('A-2', 1)],
+    });
+    const dst = member('acc-b', 'Bob', 5, 10);
+    const r = buildRecommendations(analysis([src, dst]));
+    // Utilisasi awal 105% → overloaded; setelah -1 → 95% (watch, bukan overloaded).
+    expect(r.recommendations).toHaveLength(1);
+    expect(r.skipped).toEqual([
+      { issueKey: 'A-2', reason: 'sumber-tidak-lagi-overload' },
+    ]);
+  });
+});

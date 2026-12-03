@@ -314,3 +314,156 @@ describe('setThresholds', () => {
     ).toBe(true);
   });
 });
+
+// ---------- Stage 7b: sanitizeAppSettings ----------
+
+import { sanitizeAppSettings } from '../src/shared/settingsOps';
+
+function validPayload(): Record<string, unknown> {
+  return {
+    estimation: {
+      '10000': { mode: 'points', storyPointsFieldId: 'customfield_10016' },
+      '20000': { mode: 'time' },
+    },
+    capacity: {
+      '5': {
+        'acc-1': { capacity: 12.5, isSuggested: false },
+        'acc-2': { capacity: 8, isSuggested: true },
+      },
+      '7': { 'acc-9': { capacity: 3, isSuggested: false } },
+    },
+    thresholds: { watchPercent: 70, overloadPercent: 90 },
+  };
+}
+
+describe('sanitizeAppSettings', () => {
+  it('payload valid → ok dan ternormalisasi sama', () => {
+    const result = sanitizeAppSettings(validPayload());
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.settings.estimation['10000']).toEqual({
+        mode: 'points',
+        storyPointsFieldId: 'customfield_10016',
+      });
+      expect(result.settings.capacity['5']!['acc-1']).toEqual({
+        capacity: 12.5,
+        isSuggested: false,
+      });
+      expect(result.settings.thresholds).toEqual({
+        watchPercent: 70,
+        overloadPercent: 90,
+      });
+    }
+  });
+
+  it('payload null/array/primitive → ditolak', () => {
+    for (const bad of [null, [], 'settings', 42, true, undefined]) {
+      expect(sanitizeAppSettings(bad).ok).toBe(false);
+    }
+  });
+
+  it('mode estimasi tidak dikenal → ditolak', () => {
+    const p = validPayload();
+    (p.estimation as Record<string, unknown>)['10000'] = { mode: 'bogus' };
+    expect(sanitizeAppSettings(p).ok).toBe(false);
+  });
+
+  it("mode 'auto' → entry dihapus (auto = tanpa konfigurasi)", () => {
+    const p = validPayload();
+    (p.estimation as Record<string, unknown>)['30000'] = {
+      mode: 'auto',
+      storyPointsFieldId: 'customfield_x',
+    };
+    const result = sanitizeAppSettings(p);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect('30000' in result.settings.estimation).toBe(false);
+      // entry lain tetap ada
+      expect(result.settings.estimation['10000']!.mode).toBe('points');
+    }
+  });
+
+  it('kapasitas nol/negatif/NaN/Infinity → ditolak', () => {
+    for (const bad of [0, -5, Number.NaN, Number.POSITIVE_INFINITY, '10']) {
+      const p = validPayload();
+      ((p.capacity as Record<string, Record<string, unknown>>)['5']!['acc-1'] as Record<string, unknown>).capacity = bad;
+      expect(sanitizeAppSettings(p).ok).toBe(false);
+    }
+  });
+
+  it('threshold non-finite / watch negatif / overload<=watch → ditolak', () => {
+    for (const th of [
+      { watchPercent: Number.NaN, overloadPercent: 100 },
+      { watchPercent: 80, overloadPercent: Number.POSITIVE_INFINITY },
+      { watchPercent: -1, overloadPercent: 100 },
+      { watchPercent: 80, overloadPercent: 80 },
+      { watchPercent: 90, overloadPercent: 80 },
+      { watchPercent: '80', overloadPercent: 100 },
+    ]) {
+      const p = validPayload();
+      p.thresholds = th;
+      expect(sanitizeAppSettings(p).ok).toBe(false);
+    }
+  });
+
+  it('nested malformed → ditolak', () => {
+    const cases: Array<(p: Record<string, unknown>) => void> = [
+      (p) => { p.estimation = 'bukan-object'; },
+      (p) => { p.capacity = []; },
+      (p) => { p.thresholds = null; },
+      (p) => { (p.estimation as Record<string, unknown>)['1'] = 'x'; },
+      (p) => { (p.estimation as Record<string, unknown>)['1'] = { mode: 5 }; },
+      (p) => { (p.estimation as Record<string, unknown>)['1'] = { mode: 'count', storyPointsFieldId: 42 }; },
+      (p) => { (p.capacity as Record<string, unknown>)['abc'] = {}; },
+      (p) => { (p.capacity as Record<string, unknown>)['5'] = 'bukan-object'; },
+      (p) => { ((p.capacity as Record<string, Record<string, unknown>>)['5']!['acc-1'] as Record<string, unknown>).isSuggested = 'ya'; },
+      (p) => { ((p.capacity as Record<string, Record<string, unknown>>)['5']![''] as Record<string, unknown>) = { capacity: 1, isSuggested: false }; },
+    ];
+    for (const mutate of cases) {
+      const p = validPayload();
+      mutate(p);
+      expect(sanitizeAppSettings(p).ok).toBe(false);
+    }
+  });
+
+  it('key berbahaya (__proto__/constructor) → ditolak', () => {
+    // JSON.parse menghasilkan own-property '__proto__' — vektor nyata
+    // payload dari bridge (bukan assignment literal yang menyetel prototype).
+    const p = JSON.parse(
+      JSON.stringify(validPayload()).replace(
+        '"estimation":{',
+        '"estimation":{"__proto__":{"mode":"count"},',
+      ),
+    ) as Record<string, unknown>;
+    expect(sanitizeAppSettings(p).ok).toBe(false);
+    const p2 = validPayload();
+    (p2.capacity as Record<string, unknown>)['constructor'] = {};
+    expect(sanitizeAppSettings(p2).ok).toBe(false);
+  });
+
+  it('key unknown di top-level/entry dibuang (tidak ikut tersimpan)', () => {
+    const p: Record<string, unknown> = { ...validPayload(), evil: 'drop-me' };
+    ((p.estimation as Record<string, Record<string, unknown>>)['10000']!).extra = 1;
+    const result = sanitizeAppSettings(p);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect('evil' in result.settings).toBe(false);
+      expect('extra' in result.settings.estimation['10000']!).toBe(false);
+    }
+  });
+
+  it('roundtrip: defaultSettings() valid dan identik', () => {
+    const result = sanitizeAppSettings(defaultSettings());
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.settings).toEqual(defaultSettings());
+  });
+
+  it('settings lama tanpa estimation/capacity entries tetap valid', () => {
+    const result = sanitizeAppSettings({
+      estimation: {},
+      capacity: {},
+      thresholds: { watchPercent: 80, overloadPercent: 100 },
+    });
+    expect(result.ok).toBe(true);
+  });
+});

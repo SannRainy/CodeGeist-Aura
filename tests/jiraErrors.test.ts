@@ -1,10 +1,31 @@
 import { describe, expect, it } from 'vitest';
-import { classifyServiceError } from '../src/shared/jiraErrors';
+import {
+  classifyJiraStatus,
+  classifyServiceError,
+} from '../src/shared/jiraErrors';
 import type { ServiceError } from '../src/shared/jiraTypes';
 
 function err(code: ServiceError['code'], message = 'err'): ServiceError {
   return { code, message };
 }
+
+describe('classifyJiraStatus', () => {
+  it.each([
+    [401, 'unauthorized'],
+    [403, 'forbidden'],
+    [404, 'not-found'],
+    [429, 'rate-limited'],
+  ] as const)('HTTP %i → %s', (status, code) => {
+    expect(classifyJiraStatus(status)).toBe(code);
+  });
+
+  it.each([400, 402, 418, 500, 502, 503])(
+    'HTTP %i (non-mapping) → jira-api-error',
+    (status) => {
+      expect(classifyJiraStatus(status)).toBe('jira-api-error');
+    },
+  );
+});
 
 describe('classifyServiceError', () => {
   it('mengklasifikasikan unauthorized dan forbidden sebagai permission', () => {

@@ -430,3 +430,57 @@ describe('input validation', () => {
     expect(client.get).not.toHaveBeenCalled();
   });
 });
+
+// ---------- Error mapping end-to-end (Stage 7a) ----------
+// JiraApiError tanpa code eksplisit menurunkan code dari status HTTP
+// via classifyJiraStatus — test ini membuktikan mapping status→kode
+// sampai ke ServiceResult yang diterima frontend.
+describe('error mapping status → ServiceError', () => {
+  it.each([
+    [401, 'unauthorized'],
+    [403, 'forbidden'],
+    [404, 'not-found'],
+    [429, 'rate-limited'],
+    [503, 'jira-api-error'],
+  ] as const)(
+    'HTTP %i → ServiceResult error.code "%s"',
+    async (status, code) => {
+      const client: JiraClient = {
+        get: vi.fn(async () => {
+          throw new JiraApiError(`HTTP ${status}`, status);
+        }),
+      };
+      const result = await getProjects(client);
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error.code).toBe(code);
+        expect(result.error.status).toBe(status);
+      }
+    },
+  );
+
+  it('network exception → network-error', async () => {
+    const client: JiraClient = {
+      get: vi.fn(async () => {
+        throw new Error('socket hangup');
+      }),
+    };
+    const result = await getProjects(client);
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe('network-error');
+      expect(result.error.message).toContain('socket hangup');
+    }
+  });
+
+  it('non-Error throw → network-error dengan pesan string', async () => {
+    const client: JiraClient = {
+      get: vi.fn(async () => {
+        throw 'koneksi putus';
+      }),
+    };
+    const result = await getProjects(client);
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error.code).toBe('network-error');
+  });
+});

@@ -172,28 +172,55 @@ Diimplementasikan bertahap 6a–6e dengan persetujuan owner per substage. Deploy
 
 ## Tahap 7 — Validation, Testing, Security & Compliance
 
-- [ ] Lengkapi unit test untuk calculations, estimation fallback, dan recommendations.
-- [ ] Uji sprint kosong.
-- [ ] Uji issue tanpa field estimasi.
-- [ ] Uji anggota tanpa kapasitas yang dikonfigurasi.
-- [ ] Uji pengguna tanpa izin untuk mengakses proyek atau sprint.
-- [ ] Uji respons Jira 403, 404, dan 429.
-- [ ] Uji paginasi dan jumlah anggota lebih dari 20.
-- [ ] Uji konsistensi hasil perhitungan antara frontend dan backend.
-- [ ] Jalankan `npm run typecheck`.
-- [ ] Jalankan `npm test`.
-- [ ] Jalankan `npm run lint`.
-- [ ] Jalankan `npm run build`.
-- [ ] Jalankan `forge lint`.
-- [ ] Catat hasil seluruh pemeriksaan di `CONTEXT.md`.
-- [ ] Tinjau permission pada `manifest.yml` agar hanya scope yang diperlukan yang digunakan.
-- [ ] Pastikan akses Jira mengikuti izin pengguna dan tidak menggunakan kredensial yang ditanam di source code.
-- [ ] Pastikan tidak ada secret atau data sensitif di repository dan log.
-- [ ] Tinjau kebutuhan transmisi data eksternal dan pastikan tidak ada egress yang tidak diperlukan.
-- [ ] Verifikasi persyaratan Codegeist melalui [COMPLIANCE.md](COMPLIANCE.md).
-- [ ] Perbarui dokumentasi apabila implementasi mengubah arsitektur atau keputusan teknis.
+Diimplementasikan bertahap 7a–7e dengan persetujuan owner per substage. Hasil: **299/299 test PASS (16 file)**; typecheck, lint, build, dan `forge lint` PASS. Tidak ada perubahan perilaku UI, tidak ada Jira mutation, tidak ada deploy Stage 7.
 
-**Kriteria keluar:** pemeriksaan otomatis lulus, kasus tepi utama telah diuji, dan tinjauan keamanan serta compliance selesai.
+**7a — Error-path hardening (selesai, disetujui owner):**
+- [x] Ekstrak `classifyStatus` → `classifyJiraStatus` pure di `src/shared/jiraErrors.ts`; `JiraApiError` menurunkan `code` dari `status` bila code tidak diberikan.
+- [x] Parameterized test mapping status: 401/403/404/429 + non-mapping→`jira-api-error`; service-level test 429/5xx/network exception.
+- [x] Keputusan no-retry/backoff didokumentasikan (429 → `rate-limited`, retry manual).
+
+**7b — Server-side settings validation (selesai, disetujui owner):**
+- [x] `sanitizeAppSettings` pure di `settingsOps.ts` — strict validation + normalisasi; payload invalid ditolak sebelum KVS write.
+- [x] `setSettings` resolver validasi sebelum `saveSettings`; error KVS dibungkus pesan bersih.
+- [x] `loadSettings` men-sanitasi data tersimpan; korup → `defaultSettings()`; KVS failure tetap error.
+- [x] 11 test `sanitizeAppSettings` (payload malformed, mode invalid, capacity/threshold invalid, `__proto__`, normalisasi).
+
+**7c — Edge cases & scale tests (selesai, disetujui owner):**
+- [x] `tests/edgeCases.test.ts` (10 test): >20 anggota + tie-break, sprint all-done/unassigned-only/kosong, estimasi edge.
+- [x] `tests/recommendations.test.ts` +4 test edge; `tests/settingsStore.test.ts` (8 test, KVS mock in-memory).
+- [x] Duplikasi test tidak disengaja dibersihkan — suite final 299/299.
+
+**7d — Security & permission audit (selesai, disetujui owner):**
+- [x] Audit read-only: semua Jira access `api.asUser()`, nol mutasi, nol egress, nol secret, nol logging.
+- [x] Inventaris endpoint ↔ scope; `read:jira-user` & `read:jql:jira` teridentifikasi **tidak terpakai** — masih aktif di manifest, penghapusan menunggu keputusan owner.
+- [x] Temuan Low/Info terdokumentasi (error body 300 char, estimasi negatif, settings shared per-install, MAX_PAGES).
+
+**7e — Compliance & dokumentasi (tahap ini):**
+- [x] Perbarui COMPLIANCE.md, CONTEXT.md, DECISIONS.md (ADR-014), ARCHITECTURE.md, TASK.md.
+
+Checklist umum Tahap 7:
+- [x] Lengkapi unit test untuk calculations, estimation fallback, dan recommendations. — **bukti**: 299/299 test; coverage edge cases Stage 7c.
+- [x] Uji sprint kosong. — **bukti**: `edgeCases.test.ts` + `workload.test.ts` (members/unassigned/totals kosong).
+- [x] Uji issue tanpa field estimasi. — **bukti**: `issuesMissingEstimate` tests Stage 3 + 7c.
+- [x] Uji anggota tanpa kapasitas yang dikonfigurasi. — **bukti**: suggested-capacity tests Stage 3 + `edgeCases`.
+- [x] Uji pengguna tanpa izin untuk mengakses proyek atau sprint. — **bukti**: unit/contract level (`forbidden`→permission classification, `jiraService.test.ts`, `jiraErrors.test.ts`); **live 403 belum diverifikasi** — Jira tidak dapat dipaksa mengembalikan 403 pada demand.
+- [x] Uji respons Jira 403, 404, dan 429. — **bukti**: mapping status→kode ditest langsung (`classifyJiraStatus`, service-level); live response belum diverifikasi.
+- [x] Uji paginasi dan jumlah anggota lebih dari 20. — **bukti**: `pagination.test.ts` (8) + `edgeCases.test.ts` 27 anggota.
+- [x] Uji konsistensi hasil perhitungan antara frontend dan backend. — **bukti**: tidak ada duplikasi logika — frontend hanya merender `SprintAnalysis`/`WorkloadReport` dari backend; shared pure helpers dipakai satu sumber.
+- [x] Jalankan `npm run typecheck`. — **bukti**: PASS (7e).
+- [x] Jalankan `npm test`. — **bukti**: PASS — 299/299.
+- [x] Jalankan `npm run lint`. — **bukti**: PASS.
+- [x] Jalankan `npm run build`. — **bukti**: PASS — `index-DAS3PvDs.js` 262.98 kB.
+- [x] Jalankan `forge lint`. — **bukti**: PASS — "No issues found".
+- [x] Catat hasil seluruh pemeriksaan di `CONTEXT.md`. — **bukti**: evidence log Stage 7a–7e.
+- [x] Tinjau permission pada `manifest.yml` agar hanya scope yang diperlukan yang digunakan. — **bukti**: audit 7d; 2 scope tidak terpakai diidentifikasi, penghapusan menunggu owner.
+- [x] Pastikan akses Jira mengikuti izin pengguna dan tidak menggunakan kredensial yang ditanam di source code. — **bukti**: audit 7d — `api.asUser()` tunggal, nol secret.
+- [x] Pastikan tidak ada secret atau data sensitif di repository dan log. — **bukti**: audit 7d — nol `console.*`, nol credential.
+- [x] Tinjau kebutuhan transmisi data eksternal dan pastikan tidak ada egress yang tidak diperlukan. — **bukti**: audit 7d — `permissions.external` tidak ada; nol `fetch`/analytics.
+- [x] Verifikasi persyaratan Codegeist melalui [COMPLIANCE.md](COMPLIANCE.md). — **bukti**: diperbarui di 7e.
+- [x] Perbarui dokumentasi apabila implementasi mengubah arsitektur atau keputusan teknis. — **bukti**: ADR-014 + sinkronisasi dokumen.
+
+**Kriteria keluar:** pemeriksaan otomatis lulus, kasus tepi utama telah diuji, dan tinjauan keamanan serta compliance selesai — **terpenuhi** (dengan catatan: verifikasi live respons 403/404/429 terhadap Jira nyata tidak dapat dipaksakan dan dicatat sebagai NOT VERIFIED live; screenshot per layar Stage 6 tetap pending).
 
 ## Tahap 8 — Deployment, Demo & Codegeist Submission
 

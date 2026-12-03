@@ -7,7 +7,7 @@ Referensi utama:
 - https://codegeist2026.devpost.com/rules
 - https://developer.atlassian.com/platform/forge/
 
-Tanggal pemeriksaan: 1 Desember 2026.
+Tanggal pemeriksaan: 1 Desember 2026. **Diperbarui 3 Desember 2026** berdasarkan audit Stage 7d/7e dan status aktual repository.
 
 Aturan resmi Codegeist dapat berubah. Periksa kembali halaman rules sebelum submission. Jika terdapat perbedaan antara dokumen internal ini dan aturan resmi, aturan resmi yang berlaku.
 
@@ -16,15 +16,15 @@ Aturan resmi Codegeist dapat berubah. Periksa kembali halaman rules sebelum subm
 | Persyaratan | Ketentuan | Status Codegeist-Aura |
 |---|---|---|
 | Platform | Aplikasi harus dibangun menggunakan Atlassian Forge | Terpenuhi pada level scaffold dan deployment development |
-| Integrasi Atlassian | Mengintegrasikan minimal satu produk atau kapabilitas Atlassian | Jira Global Page sudah dibuat; integrasi data workload belum selesai |
+| Integrasi Atlassian | Mengintegrasikan minimal satu produk atau kapabilitas Atlassian | Terpenuhi — Jira Global Page + integrasi data Jira (project, board, sprint, issue, field) terverifikasi live Tahap 3–6 |
 | Kategori | Memilih satu kategori utama | Target: Apps for Software Teams |
-| Fungsionalitas | Dapat di-install dan diuji pada environment juri | Belum terpenuhi sepenuhnya; installation link untuk juri belum disiapkan |
+| Fungsionalitas | Dapat di-install dan diuji pada environment juri | Terpenuhi pada environment development; installation link untuk juri belum disiapkan |
 | Video demonstrasi | Video YouTube publik dengan durasi kurang dari 5 menit | Belum dibuat |
 | Materi submission | Seluruh materi berbahasa Inggris atau disertai terjemahan Inggris | Belum diverifikasi |
 | Instruksi pengujian | Menyediakan instruksi konfigurasi dan penggunaan untuk juri | Dokumentasi internal tersedia; instruksi final submission belum disiapkan |
 | Deskripsi proyek | Menjelaskan fitur, fungsi, dan teknologi yang digunakan | Belum final |
 | Orisinalitas | Karya harus memenuhi ketentuan kepemilikan dan hak kekayaan intelektual | Perlu pemeriksaan akhir |
-| Kesiapan aplikasi | Aplikasi harus berjalan konsisten sesuai demonstrasi dan deskripsi | Belum terpenuhi; fitur workload masih dalam pengembangan |
+| Kesiapan aplikasi | Aplikasi harus berjalan konsisten sesuai demonstrasi dan deskripsi | Tahap 3–6 terverifikasi live pada development (v3.0.0–v3.12.0); deployment production dan verifikasi final juri belum dilakukan |
 
 Status di atas membedakan keberhasilan teknis awal dari pemenuhan persyaratan submission. Deployment development tidak otomatis berarti aplikasi siap diuji oleh juri.
 
@@ -70,10 +70,11 @@ Komponen teknis yang menjadi dasar integrasi:
 | Forge Resolver | `src/index.ts` | Entry dan handler dasar tersedia |
 | Custom UI | `static/codegeist-aura/` | Scaffold frontend tersedia |
 | Forge Bridge | `static/codegeist-aura/src/services/bridge.ts` | Implementasi tersedia |
-| Forge API | Backend `src/` | Perlu verifikasi pemanggilan Jira API untuk fitur workload |
-| Forge KVS | `src/storage/settingsStore.ts` | Lapisan storage tersedia; runtime read/write belum diverifikasi sepenuhnya |
-| Jira workload retrieval | Backend | Belum diimplementasikan |
-| Deployment development | Forge CLI | Berhasil |
+| Forge API | Backend `src/` | Terverifikasi — `api.asUser()` pada seluruh request Jira (audit 7d) |
+| Forge KVS | `src/storage/settingsStore.ts`, `src/storage/fieldCache.ts` | Terverifikasi — 2 key (`settings:app`, `cache:fields:story-points`); diuji via mock in-memory (7c) dan dipakai live |
+| Jira workload retrieval | `src/services/jiraClient.ts`, `jiraService.ts`, `workloadService.ts` | Terimplementasi dan terverifikasi live Tahap 3–6 |
+| Deployment development | Forge CLI | Berhasil — v3.0.0–v3.12.0 (Tahap 3–6) |
+| Deployment production | Forge CLI | Belum — Stage 8 |
 | Instalasi development | Jira | Berhasil |
 
 Identitas aplikasi:
@@ -105,15 +106,50 @@ Prinsip implementasi yang harus dipertahankan:
 - Pastikan error dan keterbatasan data ditampilkan secara jelas.
 - Jangan menyatakan fitur telah berjalan apabila belum diuji.
 
-Permission yang saat ini tercantum pada manifest:
+### Jira access dan endpoint aktual (audit Stage 7d)
 
-- `read:jira-work`
-- `read:jira-user`
-- `read:jql:jira`
-- `read:issue-details:jira`
-- `read:sprint:jira-software`
-- `read:board-scope:jira-software`
-- `read:project:jira`
+Seluruh request Jira menggunakan `api.asUser()` — aplikasi berjalan dalam konteks izin pengguna yang sedang login. `api.asApp()` tidak digunakan. Tidak ada operasi mutasi (POST/PUT/PATCH/DELETE); aplikasi read-only.
+
+| Endpoint | Method | Scope pendukung |
+|---|---|---|
+| `GET /rest/api/3/project/search` | GET | `read:jira-work`, `read:project:jira` |
+| `GET /rest/agile/1.0/board` | GET | `read:board-scope:jira-software`, `read:project:jira` |
+| `GET /rest/agile/1.0/board/{boardId}/sprint` | GET | `read:sprint:jira-software` |
+| `GET /rest/agile/1.0/sprint/{sprintId}/issue` | GET | `read:sprint:jira-software`, `read:issue-details:jira` |
+| `GET /rest/api/3/field` | GET | `read:jira-work` |
+
+### Permission pada manifest
+
+Scope aktif (audit Stage 7d):
+
+| Scope | Bukti penggunaan | Penilaian |
+|---|---|---|
+| `read:jira-work` | Terpakai — `/field`, `/project/search`, field issue | Diperlukan |
+| `read:jira-user` | **Tidak ada** endpoint `/user/*` atau assignable yang dipanggil | Tidak terpakai — penghapusan menunggu keputusan owner |
+| `read:jql:jira` | **Tidak ada** call `/search/jql` | Tidak terpakai — penghapusan menunggu keputusan owner |
+| `read:issue-details:jira` | Terpakai — field sprint issue | Diperlukan |
+| `read:sprint:jira-software` | Terpakai — sprint list + issues | Diperlukan |
+| `read:board-scope:jira-software` | Terpakai — board list | Diperlukan |
+| `read:project:jira` | Terpakai — project search + filter board | Diperlukan |
+| `storage:app` | Terpakai — KVS `settings:app`, `cache:fields:story-points` | Diperlukan |
+
+Kedua scope yang tidak terpakai **masih aktif di `manifest.yml`** — belum dihapus; penghapusan memerlukan keputusan dan persetujuan owner terpisah.
+
+### Storage
+
+- Hanya 2 key KVS: `settings:app` (konfigurasi: mode estimasi per project, kapasitas per sprint, threshold) dan `cache:fields:story-points` (metadata field + timestamp). **Tidak ada data issue/Jira yang dipersist.**
+- Model isolasi: Forge KVS di-scope per instalasi aplikasi pada site — settings bersifat shared untuk semua pengguna yang membuka aplikasi (desain konfigurasi tim, ADR-013). Tidak ada klaim isolasi per-user.
+- Keterbatasan yang diterima: read-modify-write race multi-user pada `settings:app` (tanpa CAS, ADR-013); ditangani frontend dengan read-fresh → build → save → verifikasi baca-ulang.
+
+### Security posture (hasil audit Stage 7d)
+
+- **Input validation**: `isValidJiraId` (integer positif) untuk boardId/sprintId; `assertSafePathParam` menolak karakter path berbahaya; `projectKeyOrId` hanya ke query param ter-encode.
+- **Settings write path**: `sanitizeAppSettings` memvalidasi payload di resolver sebelum KVS write (Stage 7b); key `__proto__`/`constructor`/`prototype` ditolak; payload invalid tidak pernah tersimpan.
+- **URL trust chain**: `siteUrl` wajib `https:` + host `*.atlassian.net` tanpa kredensial/port; `browseUrl` dibangun dari origin tepercaya + pola issue key dengan verifikasi id; `IssueLink` memakai `rel="noopener noreferrer"`.
+- **XSS**: nol `dangerouslySetInnerHTML`/`innerHTML`/`eval`; data Jira dirender sebagai teks React.
+- **Error handling**: tidak ada stack trace ke frontend; `classifyServiceError` menghasilkan pesan UI terkontrol. Risiko Low: body error Jira (maks. 300 char) dapat ikut tampil di banner error — tidak mengandung credential.
+- **Secret & egress**: nol hardcoded token/API key; nol `console.*` di `src/` dan `static/`; `permissions.external` tidak ada; nol `fetch`/analytics/telemetry; dependency minimal (`@forge/*`, `react`, `react-dom`, `@forge/bridge`).
+- **Temuan terbuka (Low/Info, belum diperbaiki)**: echo error body Jira; `read:jira-user` & `read:jql:jira` tidak terpakai; estimasi negatif tidak di-clamp (Jira tidak mengirim nilai ini dalam praktik); `MAX_PAGES=50` dapat menghasilkan data parsial (sudah ditandai `complete=false` + banner).
 
 Setiap penambahan permission harus memiliki alasan teknis dan melalui review sebelum diterapkan.
 
@@ -157,15 +193,15 @@ Implikasi penting: aplikasi tidak cukup hanya memiliki tampilan menarik. Juri ha
 
 ### A. Aplikasi
 
-- [ ] Fitur utama telah diimplementasikan.
-- [ ] Integrasi Jira telah diuji dengan data nyata.
-- [ ] Perhitungan workload dan kapasitas telah diverifikasi.
-- [ ] Deteksi overload telah diverifikasi.
-- [ ] Deteksi pekerjaan belum ditugaskan telah diverifikasi.
-- [ ] Rekomendasi redistribusi telah diuji.
-- [ ] Pengaturan kapasitas telah diuji.
-- [ ] Tidak ada operasi yang mengubah data Jira.
-- [ ] Aplikasi berhasil di-deploy ke environment yang sesuai.
+- [x] Fitur utama telah diimplementasikan. — Tahap 1–6, terverifikasi live development (v3.0.0–v3.12.0)
+- [x] Integrasi Jira telah diuji dengan data nyata. — Proyek KAN, sprint, issue nyata (2–3 Des)
+- [x] Perhitungan workload dan kapasitas telah diverifikasi. — Tahap 3, live v3.0.0
+- [x] Deteksi overload telah diverifikasi. — Tahap 5d, live v3.8.0
+- [x] Deteksi pekerjaan belum ditugaskan telah diverifikasi. — Tahap 5d, live v3.8.0
+- [x] Rekomendasi redistribusi telah diuji. — Tahap 5d, live v3.8.0 + 41 test
+- [x] Pengaturan kapasitas telah diuji. — Editor kapasitas live Tahap 3; Settings panel 6c deployed v3.11.0 (persistensi live per layar belum dicatat)
+- [x] Tidak ada operasi yang mengubah data Jira. — Audit 7d: `api.asUser()` tunggal, nol mutasi
+- [ ] Aplikasi berhasil di-deploy ke environment yang sesuai. — Development selesai; production = Stage 8
 - [ ] Installation link untuk juri tersedia dan dapat digunakan.
 - [ ] Aplikasi dapat diuji sesuai instruksi submission.
 
@@ -182,8 +218,8 @@ Implikasi penting: aplikasi tidak cukup hanya memiliki tampilan menarik. Juri ha
 
 ### C. Pemeriksaan Akhir
 
-- [ ] Pemeriksaan secret dan kredensial.
-- [ ] Pemeriksaan permission dan keamanan.
+- [x] Pemeriksaan secret dan kredensial. — Audit 7d: nol secret/credential di repo
+- [x] Pemeriksaan permission dan keamanan. — Audit 7d: scope inventory, input validation, egress
 - [ ] Pemeriksaan lisensi dependency dan aset.
 - [ ] Pemeriksaan kepemilikan serta orisinalitas proyek.
 - [ ] Semua tautan submission diuji.
