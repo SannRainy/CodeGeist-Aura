@@ -147,26 +147,28 @@ Prinsip dan batasan proyek mengacu pada [ARCHITECTURE.md](ARCHITECTURE.md), [REQ
 
 ## Tahap 6 — Dashboard, Capacity Settings & Team Reports
 
-- [ ] Implementasikan filter proyek dan sprint.
-- [ ] Tampilkan KPI utama pada dashboard.
-- [ ] Tampilkan kartu workload setiap anggota.
-- [ ] Tampilkan utilization bar dan status kapasitas.
-- [ ] Implementasikan visualisasi distribusi workload.
-- [ ] Implementasikan tampilan analisis sprint.
-- [ ] Implementasikan daftar unassigned work.
-- [ ] Implementasikan tampilan rekomendasi redistribusi.
-- [ ] Implementasikan laporan ringkas kondisi tim.
-- [ ] Implementasikan pengaturan kapasitas per anggota.
-- [ ] Simpan konfigurasi kapasitas menggunakan Forge KVS.
-- [ ] Sediakan konfigurasi mode estimasi per proyek.
-- [ ] Sediakan pengaturan ambang overload.
-- [ ] Sediakan tombol untuk menyalin ringkasan laporan tim.
-- [ ] Implementasikan loading, empty, error, dan success state.
-- [ ] Tampilkan empty state yang menjelaskan kondisi ketika issue tidak memiliki estimasi.
-- [ ] Pastikan seluruh informasi workload memiliki sumber dan satuan yang jelas.
-- [ ] Catat screenshot setiap layar yang telah berfungsi di `CONTEXT.md`.
+Diimplementasikan bertahap 6a–6e dengan persetujuan owner per substage. Deploy development: v3.9.0 (6a), v3.10.0 (6b), v3.11.0 (6c), v3.12.0 (6d + koreksi kosmetik). Commit owner: `0a0b7ad` (6a), `88279cc` (6b), `6274ea9` (6c+6d).
 
-**Kriteria keluar:** seluruh layar MVP dapat digunakan dengan data Jira nyata dan menampilkan hasil perhitungan yang konsisten.
+- [x] Implementasikan filter proyek dan sprint. — **bukti**: `ContextSelector` global di `App.tsx` (proyek→board→sprint), satu `SprintContext` untuk seluruh view; cascade + race guard `cancelled`; Kanban/Simple didukung tanpa sprint (6a, VERIFIED live v3.9.0).
+- [x] Tampilkan KPI utama pada dashboard. — **bukti**: `Dashboard.tsx` + `buildDashboardSummary` (`src/shared/dashboard.ts`); KPI: total workload, overloaded, unassigned, average utilisasi + denominator; 10 test `dashboard.test.ts`.
+- [x] Tampilkan kartu workload setiap anggota. — **bukti**: member cards di `Dashboard.tsx` (nama, workload, kapasitas + badge saran/manual, utilisasi, klasifikasi Stage 4).
+- [x] Tampilkan utilization bar dan status kapasitas. — **bukti**: CSS/div bars `util-bar-lg` + marker referensi 100% (`util-marker`); badge kapasitas konsisten dengan WorkloadPanel.
+- [x] Implementasikan visualisasi distribusi workload. — **bukti**: member grid + bar utilisasi CSS tanpa dependency grafik (keputusan owner Stage 6).
+- [x] Implementasikan tampilan analisis sprint. — **bukti**: view "Analisis Sprint" = `JiraExplorer` (tabel issue + `WorkloadPanel`) via shared context.
+- [x] Implementasikan daftar unassigned work. — **bukti**: view "Tugas Belum Ditugaskan" (`UnassignedPanel` + `UnassignedIssueList` shared) + section unassigned di WorkloadPanel.
+- [x] Implementasikan tampilan rekomendasi redistribusi. — **bukti**: view "Rekomendasi" memakai `RecommendationsPanel` existing dengan `sprintId` dari context; algoritma Stage 5 tidak berubah.
+- [x] Implementasikan laporan ringkas kondisi tim. — **bukti**: `TeamReport.tsx` + `buildReportText` (`src/shared/reportText.ts`) — generator pure deterministik dengan `generatedAt` eksplisit; 13 test `reportText.test.ts`.
+- [x] Implementasikan pengaturan kapasitas per anggota. — **bukti**: section Kapasitas Anggota di `SettingsPanel.tsx`; simpan via `setCapacityOverride`, reset via `removeCapacityOverride`; validasi finite >0.
+- [x] Simpan konfigurasi kapasitas menggunakan Forge KVS. — **bukti**: `getSettings`/`setSettings` → `settingsStore.ts` KVS `settings:app`; persist diverifikasi baca-ulang; tanpa resolver baru.
+- [x] Sediakan konfigurasi mode estimasi per proyek. — **bukti**: select auto/points/time/count per `projectId` via `setEstimationMode`; auto = hapus config → deteksi Stage 3; `storyPointsFieldId` preserved.
+- [x] Sediakan pengaturan ambang overload. — **bukti**: input Watch/Overloaded via `setThresholds` — aturan sama dengan `sanitizeThresholds` Stage 4; default 80/100.
+- [x] Sediakan tombol untuk menyalin ringkasan laporan tim. — **bukti**: Copy Summary → `navigator.clipboard` → fallback `execCommand` → state `manual` dengan `<pre>` selectable.
+- [x] Implementasikan loading, empty, error, dan success state. — **bukti**: semua view punya loading/error/empty/no-sprint/partial; SettingsPanel punya feedback ok/error + validasi input.
+- [x] Tampilkan empty state yang menjelaskan kondisi ketika issue tidak memiliki estimasi. — **bukti**: `issuesMissingEstimate` ditampilkan per anggota "(N tanpa estimasi)" di WorkloadPanel + `issuesMissingEstimate` di member cards; mode estimasi & sumber selalu ditampilkan.
+- [x] Pastikan seluruh informasi workload memiliki sumber dan satuan yang jelas. — **bukti**: mode estimasi + sumber (otomatis/dikonfigurasi) + `ESTIMATION_UNIT_LABEL` ditampilkan di Dashboard, Settings, dan laporan; ambang threshold ditampilkan.
+- [ ] Catat screenshot setiap layar yang telah berfungsi di `CONTEXT.md`. — **belum**: screenshot belum diambil; verifikasi visual live per layar menunggu konfirmasi owner.
+
+**Kriteria keluar:** seluruh layar MVP dapat digunakan dengan data Jira nyata dan menampilkan hasil perhitungan yang konsisten — **terpenuhi secara implementasi** (249/249 test PASS; deploy v3.12.0; persetujuan owner diterima). Screenshot bukti visual belum tersedia.
 
 ## Tahap 7 — Validation, Testing, Security & Compliance
 

@@ -99,15 +99,13 @@ The frontend is a React and TypeScript application built with Vite and served th
 
 Its responsibilities are:
 
-- Render the application interface.
-- Handle navigation between application sections.
-- Display backend responses.
-- Collect user input for application settings.
+- Render the application interface through a state-based view switcher (no URL routing).
+- Share one project/board/sprint selection across all views via `SprintContext` (`src/sprintContext.ts`) and the single `ContextSelector` component.
+- Display backend responses for Dashboard, Sprint Analysis, Unassigned Work, Recommendations, Team Report, and Settings views.
+- Collect user input for capacity, estimation-mode, and threshold settings, persisted through the Forge bridge.
 - Invoke backend functions through the Forge bridge.
 
-The current interface contains the initial dashboard structure and navigation for the planned workload analysis features.
-
-The dashboard is not yet connected to Jira workload data.
+Current views (Stage 6): `Dashboard` (KPI + member utilization cards from `getSprintAnalysis`), `JiraExplorer` (sprint issue table + `WorkloadPanel`), `UnassignedPanel`, `RecommendationsPanel`, `TeamReport` (deterministic plain-text report + copy), and `SettingsPanel` (per-project estimation mode, thresholds, per-sprint capacity). All sprint-dependent views read `sprintId` from the shared context; non-scrum boards disable sprint selection via `supportsSprintAnalysis`.
 
 ### 4.2 Backend
 
@@ -143,10 +141,20 @@ Shared source code contains types and calculation utilities used by the applicat
 
 | File | Responsibility |
 |---|---|
-| `types.ts` | Shared TypeScript definitions. |
-| `calculations.ts` | Calculation utilities and logic covered by unit tests. |
+| `types.ts` | Shared TypeScript definitions (`AppSettings`, `AppInfo`, estimation/capacity/threshold models). |
+| `calculations.ts` | Classification thresholds and utilization classification logic. |
+| `workload.ts` | `buildWorkloadReport` — Stage 3 workload aggregation (pure). |
+| `analysis.ts` | `buildSprintAnalysis` — Stage 4 classification, evidence, unassigned (pure). |
+| `recommendations.ts` | `buildRecommendations` — Stage 5 deterministic redistribution (pure). |
+| `dashboard.ts` | `buildDashboardSummary` — Stage 6b KPI/member-card aggregation over `SprintAnalysis` (pure). |
+| `reportText.ts` | `buildReportText` — Stage 6d deterministic team-report plain-text generator; `generatedAt` is an explicit parameter (pure). |
+| `settingsOps.ts` | Immutable `AppSettings` operations: `removeCapacityOverride`, `setCapacityOverride`, `setEstimationMode`, `setThresholds`, `isValidCapacityValue` (pure). |
+| `sprintSelection.ts` | `pickDefaultSprint` — deterministic default sprint selection (pure). |
+| `boardCapabilities.ts` | `supportsSprintAnalysis` / `boardTypeLabel` — board-type capability helpers. |
+| `jiraTypes.ts`, `jiraMapping.ts`, `jiraErrors.ts`, `jiraService`-adjacent types | Jira API contracts, mappers, error classification. |
+| `pagination.ts` | Jira pagination helpers with partial-data markers. |
 
-Calculation behavior must remain deterministic and independently testable. Business rules for workload aggregation and recommendations will be specified before their implementation is considered complete.
+Calculation behavior must remain deterministic and independently testable. Business rules for workload aggregation and recommendations are fixed by ADR-011 and ADR-012 and must not change without owner approval.
 
 ### 4.4 Storage
 
@@ -482,7 +490,10 @@ The following constraints apply to implementation:
 | Overload detection | Implemented |
 | Unassigned-work analysis | Implemented |
 | Redistribution engine | Implemented |
-| Team reporting | Not implemented |
+| App shell & shared sprint context | Implemented |
+| Dashboard (KPI + member cards) | Implemented |
+| Capacity/estimation/threshold settings | Implemented |
+| Team reporting | Implemented |
 
 Status must be updated only when implementation evidence is available.
 

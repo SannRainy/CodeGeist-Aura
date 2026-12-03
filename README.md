@@ -23,7 +23,7 @@ Implementasi yang telah diverifikasi:
 - Pemanggilan backend resolver dari frontend telah berhasil diverifikasi.
 - Validasi typecheck, unit test, lint, build, dan Forge lint sebelumnya berhasil dijalankan.
 
-**Status fitur:** Pengambilan dan analisis data pekerjaan Jira belum diimplementasikan. Dashboard saat ini masih berupa antarmuka awal, bukan dashboard analitik yang sudah berfungsi penuh. Integrasi runtime untuk membaca dan menulis konfigurasi KVS juga masih memerlukan verifikasi.
+**Status fitur:** Dashboard analitik, analisis sprint, identifikasi tugas belum ditugaskan, deteksi overload, rekomendasi redistribusi, pengaturan kapasitas/estimasi/ambang, dan laporan tim telah diimplementasikan dan tersedia pada deployment development v3.12.0. Tahap 3–5 dan Stage 6a memiliki bukti VERIFIED LIVE di Jira Cloud development site; Stage 6b–6d telah diimplementasikan dan dideploy, tetapi verifikasi live per layar belum dicatat secara eksplisit. Deployment production masih merupakan Tahap 8.
 
 ## 2. Problem Definition
 

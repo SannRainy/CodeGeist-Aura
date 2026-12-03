@@ -489,6 +489,43 @@ Stage 5 menambahkan rekomendasi redistribusi workload yang deterministik di atas
 
 ---
 
+## ADR-013: App Shell, Shared Context, dan Fitur Stage 6 (Dashboard, Settings, Team Report)
+
+**Status:** Decided — Approved by project owner (Stage 6 scope lock + persetujuan per substage 6a–6e)
+
+### Konteks
+
+Stage 6 mengubah aplikasi dari satu halaman panjang menjadi multi-view: Dashboard, Analisis Sprint, Tugas Belum Ditugaskan, Rekomendasi, Laporan Tim, dan Pengaturan. Owner menyetujui scope dan keputusan desain melalui scope lock, kemudian menyetujui implementasi per substage (6a–6e) dengan audit terbatas di antaranya.
+
+### Keputusan
+
+1. **View-switcher berbasis state, tanpa URL routing.** `App.tsx` memegang `activeView` dan me-render view secara kondisional (unmount/remount → fetch ulang otomatis). Forge global page tidak memiliki router path; state switch sudah cukup.
+2. **Satu `SprintContext` global.** `projectKey`/`boardId`/`sprintId` + loader cascade diangkat dari `JiraExplorer` ke `App.tsx`; `ContextSelector` adalah satu-satunya selector. Semua view sprint-dependent memakai `sprintId` dari konteks — tidak ada selector duplikat.
+3. **Board non-scrum tetap didukung.** `supportsSprintAnalysis` mencegah `getSprints`; sprint select disabled dengan opsi "Tidak didukung board ini"; view sprint-dependent menampilkan placeholder "pilih board Scrum + sprint".
+4. **Race protection standar `cancelled` flag** pada seluruh effect async (App cascade, selector issue, Dashboard, TeamReport, SettingsPanel analysis) + `sprintIdRef` guard untuk refresh pasca-simpan — respons request lama tidak menimpa state terbaru.
+5. **Dashboard = agregasi murni `SprintAnalysis`.** `buildDashboardSummary` (`src/shared/dashboard.ts`) hanya memetakan field Stage 3–4; average utilisasi hanya dari `utilizationExact !== null` (presisi penuh, bukan pembulatan tampilan), denominator ditampilkan, kosong → `null` (bukan 0%). Visualisasi CSS/div bars dengan marker referensi 100% — tanpa Chart.js/dependency baru (keputusan owner).
+6. **Settings via helper pure `settingsOps.ts`.** `setCapacityOverride` (validasi finite >0 → null jika invalid), `setEstimationMode` (null = auto/hapus config; `storyPointsFieldId` preserved), `setThresholds` (aturan identik `sanitizeThresholds`). Frontend selalu `getSettings()` fresh → build → `setSettings` → verifikasi baca-ulang (read-modify-write; KVS tanpa CAS — risiko lost-update multi-session diterima sebagai keterbatasan terdokumentasi).
+7. **Mode estimasi dikunci `projectId`.** `settings.estimation` memakai Jira project id — UI me-resolve `JiraProject.id` via konteks; konsisten dengan `workload.ts` yang membaca `issue.projectId`.
+8. **Team Report = generator deterministik.** `buildReportText(analysis, ctx, generatedAt)` pure; `generatedAt` parameter eksplisit (tidak ada waktu sistem tersembunyi); metrik via `buildDashboardSummary` (nol perhitungan baru); `complete === false` tetap menghasilkan laporan dengan penanda PARSIAL eksplisit di teks — kebijakan khusus Team Report, tidak mengubah Stage 5.
+9. **Copy Summary berjenjang.** `navigator.clipboard.writeText` → fallback `execCommand('copy')` → state `manual` dengan `<pre>` selectable — aman untuk iframe Forge; `copyState` di-reset per pergantian sprint.
+10. **Nilai kapasitas nol tidak diizinkan** — konsisten kontrak Stage 3 (`capacity > 0` disyaratkan; ≤0 fallback suggested). "Tanpa kapasitas" diekspresikan lewat Reset ke saran, bukan 0.
+
+### Alasan
+
+- Satu konteks sprint menjamin Dashboard, Analisis, Rekomendasi, Pengaturan, dan Laporan selalu membaca sprint yang sama — sesuai requirement "konteks proyek dan sprint yang sama".
+- Pure helper + test membuat seluruh logika baru dapat diverifikasi tanpa infrastructure komponen (repo tidak memiliki component-test infra; dependency baru dilarang).
+- Read-modify-write KVS dipertahankan karena atomic CAS resolver baru tidak diperlukan untuk single-user Forge app dan akan menambah kompleksitas tanpa manfaat terukur.
+- Generator laporan dengan timestamp eksplisit menjaga determinisme test sambil tetap memberi waktu pembuatan yang akurat.
+
+### Konsekuensi
+
+- File baru Stage 6: `sprintContext.ts`, `ContextSelector.tsx`, `PlaceholderView.tsx`, `UnassignedIssueList.tsx`, `UnassignedPanel.tsx`, `Dashboard.tsx`, `SettingsPanel.tsx`, `TeamReport.tsx` (frontend); `sprintSelection.ts`, `dashboard.ts`, `reportText.ts` + ekstensi `settingsOps.ts` (shared).
+- Nol resolver/bridge/manifest/storage-schema baru — seluruh data dari `getSprintAnalysis` + `getSettings`/`setSettings` existing.
+- Test suite tumbuh 210 → 249 (14 file); seluruh test Stage 1–5 tetap PASS.
+- Deploy development v3.9.0 → v3.12.0 oleh owner; 6a diverifikasi live eksplisit, 6b–6d diimplementasikan+deploy dengan persetujuan owner; screenshot per layar belum dicatat.
+
+---
+
 ## 11. Keputusan Umum yang Berlaku
 
 Selain ADR di atas, seluruh pengembangan mengikuti prinsip berikut:
