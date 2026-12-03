@@ -13,6 +13,7 @@ import {
 } from '../../../../src/shared/analysis';
 import { ESTIMATION_UNIT_LABEL } from '../../../../src/shared/workload';
 import { removeCapacityOverride } from '../../../../src/shared/settingsOps';
+import UnassignedIssueList from './UnassignedIssueList';
 import type { ServiceError } from '../../../../src/shared/jiraTypes';
 import type { AppSettings } from '../../../../src/shared/types';
 
@@ -365,19 +366,7 @@ export default function WorkloadPanel({ sprintId }: { sprintId: number }) {
           <p className="muted">
             Issue unfinished dalam sprint ini yang belum memiliki assignee.
           </p>
-          <ul className="evidence-list">
-            {data.unassignedIssues.map((issue) => (
-              <li key={issue.key}>
-                <IssueLink issueKey={issue.key} browseUrl={issue.browseUrl} />{' '}
-                <span className="muted">
-                  {issue.summary}
-                  {issue.status ? ` · ${issue.status}` : ''}
-                  {issue.priority ? ` · ${issue.priority}` : ''}
-                  {` · ${formatEstimate(issue)}`}
-                </span>
-              </li>
-            ))}
-          </ul>
+          <UnassignedIssueList issues={data.unassignedIssues} />
         </div>
       )}
 
