@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { getAppInfo } from './services/bridge';
 import {
+  getAppInfo,
+  isDemo,
   getBootstrap,
   getBoards,
   getSprints,
@@ -20,7 +21,7 @@ import RecommendationsPanel from './components/RecommendationsPanel';
 import SettingsPanel from './components/SettingsPanel';
 import TeamReport from './components/TeamReport';
 import UnassignedPanel from './components/UnassignedPanel';
-import PlaceholderView from './components/PlaceholderView';
+import { useLanguage } from './language';
 import type { AppInfo } from '../../../src/shared/types';
 import type {
   JiraBoard,
@@ -30,12 +31,12 @@ import type {
 } from '../../../src/shared/jiraTypes';
 
 const NAV_ITEMS = [
-  { key: 'dashboard', label: 'Dashboard' },
-  { key: 'sprint', label: 'Analisis Sprint' },
-  { key: 'unassigned', label: 'Tugas Belum Ditugaskan' },
-  { key: 'recommendations', label: 'Rekomendasi' },
-  { key: 'report', label: 'Laporan Tim' },
-  { key: 'settings', label: 'Pengaturan' },
+  { key: 'dashboard', en: 'Dashboard', id: 'Dashboard' },
+  { key: 'sprint', en: 'Sprint Analysis', id: 'Analisis Sprint' },
+  { key: 'unassigned', en: 'Unassigned Work', id: 'Tugas Belum Ditugaskan' },
+  { key: 'recommendations', en: 'Recommendations', id: 'Rekomendasi' },
+  { key: 'report', en: 'Team Report', id: 'Laporan Tim' },
+  { key: 'settings', en: 'Settings', id: 'Pengaturan' },
 ] as const;
 
 type NavKey = (typeof NAV_ITEMS)[number]['key'];
@@ -48,11 +49,12 @@ const idle = { status: 'idle' } as const;
  * konsisten oleh seluruh view analisis.
  */
 export default function App() {
+  const { language, setLanguage, t } = useLanguage();
   const [appInfo, setAppInfo] = useState<AppInfo | null>(null);
   const [backendStatus, setBackendStatus] = useState<'loading' | 'ok' | 'error'>(
     'loading',
   );
-  const [activeView, setActiveView] = useState<NavKey>('sprint');
+  const [activeView, setActiveView] = useState<NavKey>('dashboard');
 
   // ---- Shared project/board/sprint context ----
   const [projects, setProjects] = useState<LoadState<JiraProject[]>>(idle);
@@ -172,26 +174,31 @@ export default function App() {
   };
 
   const activeLabel =
-    NAV_ITEMS.find((i) => i.key === activeView)?.label ?? 'Dashboard';
+    NAV_ITEMS.find((i) => i.key === activeView)?.[language] ?? 'Dashboard';
 
   return (
     <SprintContext.Provider value={contextValue}>
       <div className="app-shell">
         <aside className="sidebar">
           <div className="brand">
+            <svg aria-hidden="true" viewBox="0 0 36 36" width="36" height="36">
+              <rect width="36" height="36" rx="10" fill="#0052cc" />
+              <path d="M9 24V14M18 28V8M27 22V14" stroke="white" strokeWidth="5" strokeLinecap="round" />
+            </svg>
             <span className="brand-name">Codegeist-Aura</span>
             <span className="brand-tagline">
-              Balance the work. Empower the team.
+              {t('Balance the work. Empower the team.', 'Seimbangkan beban, dukung tim.')}
             </span>
           </div>
           <nav className="nav">
             {NAV_ITEMS.map((item) => (
               <button
-                key={item.key}
+                  key={item.key}
+                  aria-current={item.key === activeView ? 'page' : undefined}
                 className={`nav-item${item.key === activeView ? ' nav-item-active' : ''}`}
                 onClick={() => setActiveView(item.key)}
               >
-                {item.label}
+                {item[language]}
               </button>
             ))}
           </nav>
@@ -201,45 +208,42 @@ export default function App() {
           <header className="topbar">
             <h1>{activeLabel}</h1>
             <div className="topbar-status">
-              {backendStatus === 'loading' && (
-                <span>Memeriksa koneksi backend…</span>
+              {isDemo && <strong>{t('Local demo · Synthetic data · Reload to reset settings', 'Demo lokal · Data sintetis · Muat ulang untuk mereset pengaturan')}</strong>}
+              {!isDemo && backendStatus === 'loading' && (
+                <span>{t('Checking connection…', 'Memeriksa koneksi backend…')}</span>
               )}
-              {backendStatus === 'ok' && appInfo && (
+              {!isDemo && backendStatus === 'ok' && appInfo && (
                 <span className="status-ok">
-                  Backend resolver terhubung — {appInfo.name} v{appInfo.version}
+                  {t('Connected to Forge', 'Terhubung ke Forge')} · {appInfo.name} v{appInfo.version}
                 </span>
               )}
               {backendStatus === 'error' && (
                 <span className="status-error">
-                  Gagal terhubung ke resolver Forge
+                  {t('Could not connect to Forge', 'Gagal terhubung ke resolver Forge')}
                 </span>
               )}
             </div>
+            <select className="language-select" aria-label={t('Language', 'Bahasa')} value={language}
+              onChange={e => setLanguage(e.target.value === 'id' ? 'id' : 'en')}>
+              <option lang="en" value="en">English</option>
+              <option lang="id" value="id">Bahasa Indonesia</option>
+            </select>
           </header>
 
           <section className="content">
             <div className="view-stack">
               <ContextSelector />
-                {activeView === 'dashboard' && <Dashboard />}
+              {activeView === 'dashboard' && (
+                <Dashboard key={sprintId} onReview={() => setActiveView('recommendations')} />
+              )}
               {activeView === 'sprint' && <JiraExplorer />}
-              {activeView === 'unassigned' &&
-                (sprintId !== null && !boardLacksSprintSupport ? (
+              {(activeView === 'unassigned' || activeView === 'recommendations') && (
+                sprintId === null || boardLacksSprintSupport ? (
+                  <p className="card">{t('Select a Scrum board and sprint.', 'Pilih board Scrum dan sprint.')}</p>
+                ) : activeView === 'unassigned' ? (
                   <UnassignedPanel sprintId={sprintId} />
-                ) : (
-                  <PlaceholderView
-                    title="Tugas Belum Ditugaskan"
-                    stage="pilih board Scrum + sprint"
-                  />
-                ))}
-              {activeView === 'recommendations' &&
-                (sprintId !== null && !boardLacksSprintSupport ? (
-                  <RecommendationsPanel sprintId={sprintId} />
-                ) : (
-                  <PlaceholderView
-                    title="Rekomendasi"
-                    stage="pilih board Scrum + sprint"
-                  />
-                ))}
+                ) : <RecommendationsPanel key={sprintId} sprintId={sprintId} />
+              )}
               {activeView === 'report' && <TeamReport />}
               {activeView === 'settings' && <SettingsPanel />}
             </div>

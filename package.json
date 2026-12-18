@@ -5,6 +5,7 @@
   "type": "module",
   "description": "Codegeist-Aura — Workload & Collaboration Intelligence untuk Jira Cloud (Atlassian Forge)",
   "scripts": {
+    "demo": "npm --prefix static/codegeist-aura run dev -- --mode demo --host 127.0.0.1",
     "build": "npm --prefix static/codegeist-aura run build",
     "test": "vitest run",
     "typecheck": "tsc --noEmit -p tsconfig.json",

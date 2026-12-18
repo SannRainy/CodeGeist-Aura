@@ -1,4 +1,5 @@
 import { NavigationTarget, router } from '@forge/bridge';
+import { useLanguage } from '../language';
 
 /**
  * Tautan key issue Jira. browseUrl selalu berasal dari backend
@@ -18,11 +19,12 @@ export default function IssueLink({
   browseUrl?: string;
   className?: string;
 }) {
+  const { t } = useLanguage();
   if (!browseUrl) {
     return (
       <span
         className={className ? `${className} muted` : 'muted'}
-        title="Tautan Jira tidak tersedia"
+        title={t('Jira link unavailable', 'Tautan Jira tidak tersedia')}
       >
         {issueKey}
       </span>

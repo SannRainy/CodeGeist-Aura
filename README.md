@@ -2,6 +2,18 @@
 
 **Balance the work. Empower the team.**
 
+### Local demo (no Jira login required)
+
+Use Node.js 22 or 24. From the repository root:
+
+```sh
+npm ci
+npm --prefix static/codegeist-aura ci
+npm run demo
+```
+
+Open the local URL printed by Vite. The demo uses synthetic issues and the shared workload and recommendation algorithms. Settings are kept in memory until reload. Only the demo server replaces Forge Bridge; a regular build still requires Jira. See the [demo walkthrough](docs/DEMO.md).
+
 Codegeist-Aura adalah aplikasi Atlassian Forge untuk Jira Cloud yang dirancang untuk membantu engineering team lead memahami distribusi beban kerja anggota tim melalui analisis workload, kapasitas, dan rekomendasi redistribusi pekerjaan.
 
 Aplikasi ini dikembangkan untuk Atlassian Codegeist 2026, kategori **Apps for Software Teams**.

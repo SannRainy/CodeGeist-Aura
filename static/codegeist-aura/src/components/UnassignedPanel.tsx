@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useLanguage } from '../language';
 import { getSprintAnalysis } from '../services/bridge';
-import { classifyServiceError } from '../../../../src/shared/jiraErrors';
+import { ErrorBanner, IncompleteData } from './WorkloadPanel';
 import type { SprintAnalysis } from '../../../../src/shared/analysis';
 import type { ServiceError } from '../../../../src/shared/jiraTypes';
 import UnassignedIssueList from './UnassignedIssueList';
@@ -10,23 +11,13 @@ type LoadState<T> =
   | { status: 'ok'; data: T }
   | { status: 'error'; error: ServiceError };
 
-function ErrorBanner({ error }: { error: ServiceError }) {
-  const classified = classifyServiceError(error);
-  return (
-    <div className={`state-banner banner-${classified.kind}`} role="alert">
-      <strong>{classified.title}</strong>
-      <p>{classified.message}</p>
-      <p className="muted">Detail teknis: {error.message}</p>
-    </div>
-  );
-}
-
 /**
  * View "Tugas Belum Ditugaskan" (Stage 6a): daftar issue unfinished
  * tanpa assignee dari SprintAnalysis — read-only, data sama dengan
  * section unassigned di Analisis Sprint.
  */
 export default function UnassignedPanel({ sprintId }: { sprintId: number }) {
+  const { t } = useLanguage();
   const [state, setState] = useState<LoadState<SprintAnalysis>>({
     status: 'loading',
   });
@@ -47,34 +38,26 @@ export default function UnassignedPanel({ sprintId }: { sprintId: number }) {
 
   return (
     <section className="card">
-      <h2>Tugas Belum Ditugaskan</h2>
+      <h2>{t('Unassigned Issues', 'Tugas Belum Ditugaskan')}</h2>
       {state.status === 'loading' && (
-        <p className="muted">Mengambil data sprint…</p>
+        <p className="muted">{t('Loading sprint data…', 'Mengambil data sprint…')}</p>
       )}
       {state.status === 'error' && <ErrorBanner error={state.error} />}
       {state.status === 'ok' && (
         <>
-          {!state.data.complete && (
-            <div className="state-banner banner-warning" role="alert">
-              <strong>Data tidak lengkap</strong>
-              <p>
-                Issue sprint terambil parsial — daftar di bawah bukan data
-                lengkap.
-              </p>
-            </div>
-          )}
+          {!state.data.complete && <IncompleteData reason={state.data.stoppedReason} />}
           {state.data.unassignedIssues.length === 0 ? (
             <div className="state-banner banner-empty">
-              <strong>Semua issue tertugaskan</strong>
+              <strong>{t('All issues assigned', 'Semua isu sudah ditugaskan')}</strong>
               <p>
-                Tidak ada issue unfinished tanpa assignee dalam sprint ini.
+                {t('No unfinished issues are unassigned in this sprint.',
+                  'Semua isu yang belum selesai dalam sprint ini sudah memiliki penanggung jawab.')}
               </p>
             </div>
           ) : (
             <>
               <p className="muted">
-                {state.data.unassignedIssues.length} issue unfinished tanpa
-                assignee dalam sprint ini.
+                {t('Unassigned unfinished issues in this sprint', 'Isu yang belum selesai dan belum ditugaskan dalam sprint ini')}: {state.data.unassignedIssues.length}
               </p>
               <UnassignedIssueList issues={state.data.unassignedIssues} />
             </>

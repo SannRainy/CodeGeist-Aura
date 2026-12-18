@@ -53,48 +53,59 @@ export function buildReportText(
   analysis: SprintAnalysis,
   ctx: ReportContext,
   generatedAt: Date,
+  language: 'en' | 'id' = 'id',
 ): string {
   const summary = buildDashboardSummary(analysis);
-  const unit = ESTIMATION_UNIT_LABEL[summary.estimationMode];
+  const t = (en: string, id: string) => language === 'en' ? en : id;
+  const workloadText = (value: number) => {
+    const unit = { points: 'story point', time: 'hour', count: 'issue' }[summary.estimationMode];
+    return `${fmtNum(value)} ${t(unit + (round1(value) === 1 ? '' : 's'), ESTIMATION_UNIT_LABEL[summary.estimationMode])}`;
+  };
   const lines: string[] = [];
 
-  lines.push('LAPORAN TIM — CODEGEIST-AURA');
-  lines.push(`Dibuat: ${formatReportTimestamp(generatedAt)}`);
-  lines.push(`Proyek: ${ctx.projectName} (${ctx.projectKey})`);
+  lines.push(`${t('TEAM REPORT', 'LAPORAN TIM')} — CODEGEIST-AURA`);
+  lines.push(`${t('Generated', 'Dibuat')}: ${formatReportTimestamp(generatedAt)}`);
+  lines.push(`${t('Project', 'Proyek')}: ${ctx.projectName} (${ctx.projectKey})`);
   lines.push(`Sprint: ${ctx.sprintName} (id ${summary.sprintId})`);
   lines.push('');
 
   lines.push(
-    `Mode estimasi: ${summary.estimationMode} (${
-      summary.estimationSource === 'auto' ? 'otomatis' : 'dikonfigurasi'
+    `${t('Estimation mode', 'Mode estimasi')}: ${summary.estimationMode} (${
+      summary.estimationSource === 'auto' ? t('automatic', 'otomatis') : t('configured', 'dikonfigurasi')
     })`,
   );
   if (analysis.storyPointsField) {
     lines.push(
-      `Field Story Points: ${analysis.storyPointsField.name} (${analysis.storyPointsField.id})`,
+      `${t('Story Points field', 'Field Story Points')}: ${analysis.storyPointsField.name} (${analysis.storyPointsField.id})`,
     );
   }
   lines.push(
-    `Ambang: watch ≥ ${analysis.thresholdsUsed.watchPercent}% · overloaded ≥ ${analysis.thresholdsUsed.overloadPercent}%`,
+    `${t('Thresholds', 'Ambang')}: watch ≥ ${analysis.thresholdsUsed.watchPercent}% · overloaded ≥ ${analysis.thresholdsUsed.overloadPercent}%`,
   );
   lines.push(
-    `Status data: ${
+    `${t('Data status', 'Status data')}: ${
       summary.complete
-        ? 'LENGKAP'
-        : `PARSIAL — pengambilan issue terhenti (${summary.stoppedReason ?? 'unknown'}); angka di bawah data parsial`
+        ? t('COMPLETE', 'LENGKAP')
+        : t(
+            `PARTIAL — issue retrieval stopped (${summary.stoppedReason ?? 'unknown'}); the figures below are incomplete`,
+            `PARSIAL — pengambilan issue terhenti (${summary.stoppedReason ?? 'unknown'}); angka di bawah data parsial`,
+          )
     }`,
   );
   lines.push('');
 
   // ---------- KPI ----------
-  lines.push('RINGKASAN KPI');
-  lines.push(`- Total workload: ${fmtNum(summary.kpis.totalWorkload)} ${unit}`);
-  lines.push(`- Anggota overloaded: ${summary.kpis.overloadedCount}`);
-  lines.push(`- Issue belum ditugaskan: ${summary.kpis.unassignedCount}`);
+  const { averageUtilization, averageUtilizationMemberCount: count, overloadedCount, unassignedCount } = summary.kpis;
+  lines.push(t('KPI SUMMARY', 'RINGKASAN KPI'));
+  lines.push(`- Total workload: ${workloadText(summary.kpis.totalWorkload)}`);
+  lines.push(`- ${t('Overloaded members', 'Anggota overloaded')}: ${overloadedCount}`);
+  lines.push(`- ${t('Unassigned issues', 'Issue belum ditugaskan')}: ${unassignedCount}`);
   lines.push(
-    summary.kpis.averageUtilization === null
-      ? '- Rata-rata utilisasi: tidak tersedia (tidak ada anggota dengan kapasitas valid)'
-      : `- Rata-rata utilisasi: ${fmtPercent(summary.kpis.averageUtilization)} (dasar: ${summary.kpis.averageUtilizationMemberCount} anggota)`,
+    averageUtilization === null
+      ? t('- Average utilization: unavailable (no members with valid capacity)',
+          '- Rata-rata utilisasi: tidak tersedia (tidak ada anggota dengan kapasitas valid)')
+      : t(`- Average utilization: ${fmtPercent(averageUtilization)} (based on ${count} ${count === 1 ? 'member' : 'members'})`,
+          `- Rata-rata utilisasi: ${fmtPercent(averageUtilization)} (dasar: ${count} anggota)`),
   );
   lines.push('');
 
@@ -102,14 +113,15 @@ export function buildReportText(
   const overloaded = analysis.members.filter(
     (m) => m.classification === 'overloaded',
   );
-  lines.push(`ANGGOTA OVERLOADED (${overloaded.length})`);
+  lines.push(`${t('OVERLOADED MEMBERS', 'ANGGOTA OVERLOADED')} (${overloaded.length})`);
   if (overloaded.length === 0) {
-    lines.push('- Tidak ada anggota overloaded.');
+    lines.push(t('- No overloaded members.', '- Tidak ada anggota overloaded.'));
   } else {
     for (const m of overloaded) {
       const util =
-        m.utilizationPercent === null ? 'utilisasi tidak tersedia' : fmtPercent(m.utilizationPercent);
-      const capNote = m.classificationIsSuggested ? ' [klasifikasi dari kapasitas saran]' : '';
+        m.utilizationPercent === null ? t('utilization unavailable', 'utilisasi tidak tersedia') : fmtPercent(m.utilizationPercent);
+      const capNote = m.classificationIsSuggested
+        ? t(' [classification based on suggested capacity]', ' [klasifikasi dari kapasitas saran]') : '';
       lines.push(`- ${m.displayName}: ${util}${capNote}`);
     }
   }
@@ -120,74 +132,82 @@ export function buildReportText(
   const ranked = analysis.members
     .filter((m) => m.workload > 0)
     .slice(0, 3);
-  lines.push('KONSENTRASI BEBAN');
+  lines.push(t('WORKLOAD CONCENTRATION', 'KONSENTRASI BEBAN'));
   if (ranked.length === 0 || totalWorkload <= 0) {
-    lines.push('- Tidak ada beban terukur untuk dianalisis.');
+    lines.push(t('- No measurable workload to analyze.', '- Tidak ada beban terukur untuk dianalisis.'));
   } else {
     const shares = ranked.map((m) => ({
       name: m.displayName,
       share: shareOf(m.workload, totalWorkload),
     }));
     const top3Share = shares.reduce((s, x) => s + (x.share ?? 0), 0);
-    lines.push(
+    lines.push(t(
+      `- Top ${ranked.length} ${ranked.length === 1 ? 'member accounts' : 'members account'} for ${fmtPercent(top3Share)} of total workload:`,
       `- Top ${ranked.length} anggota menyumbang ${fmtPercent(top3Share)} total workload:`,
-    );
+    ));
     for (let i = 0; i < ranked.length; i++) {
       const m = ranked[i];
       const share = shares[i].share;
       lines.push(
-        `  ${i + 1}. ${m.displayName} — ${fmtNum(m.workload)} ${unit}` +
+        `  ${i + 1}. ${m.displayName} — ${workloadText(m.workload)}` +
           (share === null ? '' : ` (${fmtPercent(share)})`),
       );
     }
     const topShare = shares[0]?.share ?? null;
     if (topShare !== null) {
-      lines.push(
+      lines.push(t(
+        `- ${shares[0].name} has the largest share at ${fmtPercent(topShare)} of total workload.`,
         `- Anggota terbesar (${shares[0].name}) memikul ${fmtPercent(topShare)} total workload.`,
-      );
+      ));
     }
   }
   lines.push('');
 
   // ---------- Temuan utama (deterministik) ----------
-  lines.push('TEMUAN UTAMA');
+  lines.push(t('KEY FINDINGS', 'TEMUAN UTAMA'));
   const findings: string[] = [];
   if (!summary.complete) {
-    findings.push(
+    findings.push(t(
+      'Sprint data is incomplete. The figures in this report reflect only the available data.',
       'Data sprint parsial — angka di laporan ini adalah data parsial, bukan data lengkap.',
-    );
+    ));
   }
-  if (summary.kpis.overloadedCount > 0) {
-    findings.push(
-      `${summary.kpis.overloadedCount} anggota melebihi ambang overloaded (≥ ${analysis.thresholdsUsed.overloadPercent}%).`,
-    );
+  if (overloadedCount > 0) {
+    findings.push(t(
+      `${overloadedCount} ${overloadedCount === 1 ? 'member is' : 'members are'} at or above the overload threshold (≥ ${analysis.thresholdsUsed.overloadPercent}%).`,
+      `${overloadedCount} anggota melebihi ambang overloaded (≥ ${analysis.thresholdsUsed.overloadPercent}%).`,
+    ));
   }
-  if (summary.kpis.unassignedCount > 0) {
-    findings.push(
-      `${summary.kpis.unassignedCount} issue unfinished belum memiliki assignee.`,
-    );
+  if (unassignedCount > 0) {
+    findings.push(t(
+      `${unassignedCount} unfinished ${unassignedCount === 1 ? 'issue is' : 'issues are'} unassigned.`,
+      `${unassignedCount} issue unfinished belum memiliki assignee.`,
+    ));
   }
-  if (summary.kpis.averageUtilization === null) {
-    findings.push(
+  if (averageUtilization === null) {
+    findings.push(t(
+      'Average utilization is unavailable because no members have valid capacity. Consider setting capacity manually.',
       'Tidak ada anggota dengan kapasitas valid — utilisasi tidak dapat dirata-rata; pertimbangkan mengatur kapasitas manual.',
-    );
-  } else if (summary.kpis.averageUtilization >= analysis.thresholdsUsed.overloadPercent) {
-    findings.push(
-      `Rata-rata utilisasi tim ${fmtPercent(summary.kpis.averageUtilization)} sudah mencapai ambang overloaded.`,
-    );
+    ));
+  } else if (averageUtilization >= analysis.thresholdsUsed.overloadPercent) {
+    findings.push(t(
+      `Average team utilization (${fmtPercent(averageUtilization)}) has reached the overload threshold.`,
+      `Rata-rata utilisasi tim ${fmtPercent(averageUtilization)} sudah mencapai ambang overloaded.`,
+    ));
   }
   if (summary.members.length === 0) {
-    findings.push('Tidak ada anggota dengan issue unfinished dalam sprint ini.');
+    findings.push(t('No members have unfinished issues in this sprint.', 'Tidak ada anggota dengan issue unfinished dalam sprint ini.'));
   }
   if (findings.length === 0) {
-    findings.push('Tidak ada temuan overload atau unassigned yang signifikan.');
+    findings.push(t('No significant overload or unassigned work found.', 'Tidak ada temuan overload atau unassigned yang signifikan.'));
   }
   for (const f of findings) lines.push(`- ${f}`);
   lines.push('');
-  lines.push(
+  lines.push(t(
+    'Note: This report is generated automatically from read-only Jira data. Suggested capacity assumes an even workload split, not a manual setting.',
     'Catatan: laporan dihasilkan otomatis dari data Jira (read-only). ' +
       'Kapasitas "saran" adalah pembagian merata beban, bukan konfigurasi manual.',
-  );
+  ));
 
   return lines.join('\n');
 }

@@ -5,6 +5,7 @@ import {
   setSettings,
 } from '../services/bridge';
 import { useSprintContext } from '../sprintContext';
+import { useLanguage } from '../language';
 import { classifyServiceError } from '../../../../src/shared/jiraErrors';
 import {
   removeCapacityOverride,
@@ -13,7 +14,6 @@ import {
   setThresholds,
 } from '../../../../src/shared/settingsOps';
 import type { SprintAnalysis } from '../../../../src/shared/analysis';
-import { ESTIMATION_UNIT_LABEL } from '../../../../src/shared/workload';
 import type { ServiceError } from '../../../../src/shared/jiraTypes';
 import type {
   AppSettings,
@@ -31,27 +31,29 @@ type SettingsState =
   | { status: 'ok'; data: AppSettings }
   | { status: 'error'; message: string };
 
-const ESTIMATION_MODES: { value: EstimationMode | 'auto'; label: string }[] = [
-  { value: 'auto', label: 'Otomatis (deteksi default)' },
-  { value: 'points', label: 'Story Points' },
-  { value: 'time', label: 'Time Tracking (jam)' },
-  { value: 'count', label: 'Jumlah Issue' },
-];
+type Translation = [en: string, id: string];
+
+const UNITS: Record<EstimationMode, Translation> = {
+  points: ['story points', 'story points'],
+  time: ['hours', 'jam'],
+  count: ['issues', 'isu'],
+};
 
 function ErrorBanner({ error }: { error: ServiceError }) {
-  const classified = classifyServiceError(error);
+  const { language, t } = useLanguage();
+  const classified = classifyServiceError(error, language);
   return (
     <div className={`state-banner banner-${classified.kind}`} role="alert">
       <strong>{classified.title}</strong>
       <p>{classified.message}</p>
-      <p className="muted">Detail teknis: {error.message}</p>
+      <p className="muted">{t('Technical details', 'Detail teknis')}: {error.message}</p>
     </div>
   );
 }
 
 interface Feedback {
   kind: 'error' | 'ok';
-  text: string;
+  text: Translation;
 }
 
 /**
@@ -75,6 +77,13 @@ function buildCapacityDrafts(data: SprintAnalysis): Record<string, string> {
  * Forge KVS melalui getSettings/setSettings — tanpa resolver baru.
  */
 export default function SettingsPanel() {
+  const { language, t } = useLanguage();
+  const modes: Record<EstimationMode | 'auto', string> = {
+    auto: t('Automatic (default detection)', 'Otomatis (deteksi bawaan)'),
+    points: 'Story Points',
+    time: t('Time tracking (hours)', 'Pelacakan waktu (jam)'),
+    count: t('Issue count', 'Jumlah isu'),
+  };
   const { projects, projectKey, sprintId, boardLacksSprintSupport } =
     useSprintContext();
 
@@ -194,7 +203,7 @@ export default function SettingsPanel() {
     async (
       scope: string,
       build: (current: AppSettings) => AppSettings | null,
-      successText: string,
+      successText: Translation,
       onSuccess?: () => void,
     ) => {
       setFeedback(null);
@@ -205,7 +214,7 @@ export default function SettingsPanel() {
         if (next === null) {
           setFeedback({
             kind: 'error',
-            text: 'Nilai tidak valid — tidak ada perubahan yang disimpan.',
+            text: ['Invalid value. No changes were saved.', 'Nilai tidak valid. Tidak ada perubahan yang disimpan.'],
           });
           return;
         }
@@ -216,9 +225,10 @@ export default function SettingsPanel() {
         setFeedback({ kind: 'ok', text: successText });
         onSuccess?.();
       } catch (err) {
+        const detail = err instanceof Error ? err.message : String(err);
         setFeedback({
           kind: 'error',
-          text: `Gagal menyimpan: ${err instanceof Error ? err.message : String(err)}`,
+          text: [`Failed to save: ${detail}`, `Gagal menyimpan: ${detail}`],
         });
       } finally {
         setSaving(null);
@@ -230,11 +240,12 @@ export default function SettingsPanel() {
   const saveEstimation = () => {
     if (projectId === null) return;
     const mode = estimationDraft === 'auto' ? null : (estimationDraft as EstimationMode);
+    const project = selectedProject?.key ?? projectId;
     const targetSprint = sprintId;
     void persist(
       'estimation',
       (s) => setEstimationMode(s, projectId, mode),
-      `Mode estimasi untuk ${selectedProject?.key ?? projectId} disimpan.`,
+      [`Estimation mode saved for ${project}.`, `Mode estimasi untuk ${project} disimpan.`],
       // Refresh analisis agar mode efektif tidak stale — hanya jika
       // sprint masih sama saat fetch selesai (guard di refreshAnalysis).
       () => {
@@ -246,13 +257,23 @@ export default function SettingsPanel() {
   };
 
   const saveThresholds = () => {
-    const watch = Number(thresholdDrafts.watch);
-    const overload = Number(thresholdDrafts.overload);
+    const watch = Number(thresholdDrafts.watch || NaN);
+    const overload = Number(thresholdDrafts.overload || NaN);
+    if (!Number.isFinite(watch) || !Number.isFinite(overload) || watch < 0 || overload <= watch) {
+      setFeedback({
+        kind: 'error',
+        text: [
+          'Enter both percentages. Watch must be at least 0% and Overloaded must be higher than Watch.',
+          'Masukkan kedua persentase. Batas Waspada minimal 0% dan batas Kelebihan Beban harus lebih tinggi dari batas Waspada.',
+        ],
+      });
+      return;
+    }
     const targetSprint = sprintId;
     void persist(
       'thresholds',
       (s) => setThresholds(s, watch, overload),
-      'Threshold klasifikasi disimpan.',
+      ['Classification thresholds saved.', 'Ambang batas klasifikasi disimpan.'],
       () => {
         if (targetSprint !== null && sprintReady) {
           void refreshAnalysis(targetSprint);
@@ -261,18 +282,22 @@ export default function SettingsPanel() {
     );
   };
 
+  const units: Translation = analysis.status === 'ok'
+    ? UNITS[analysis.data.estimationMode]
+    : ['units', 'satuan'];
+  const unit = t(...units);
+
   const saveCapacity = (accountId: string) => {
     if (sprintId === null) return;
     const raw = capacityDrafts[accountId];
     const value = Number(raw);
-    const unitLabel =
-      analysis.status === 'ok'
-        ? ESTIMATION_UNIT_LABEL[analysis.data.estimationMode]
-        : 'unit aktif';
     if (raw === undefined || raw.trim() === '' || !Number.isFinite(value) || value <= 0) {
       setFeedback({
         kind: 'error',
-        text: `Kapasitas harus berupa angka positif (satuan: ${unitLabel}).`,
+        text: [
+          `Capacity must be a positive number (${units[0]}).`,
+          `Kapasitas harus berupa angka positif (satuan: ${units[1]}).`,
+        ],
       });
       return;
     }
@@ -280,7 +305,7 @@ export default function SettingsPanel() {
     void persist(
       `capacity:${accountId}`,
       (s) => setCapacityOverride(s, targetSprint, accountId, value),
-      'Kapasitas disimpan.',
+      ['Capacity saved.', 'Kapasitas disimpan.'],
       // Sync drafts: input kembali mencerminkan kapasitas tersimpan.
       () => void refreshAnalysis(targetSprint, true),
     );
@@ -301,11 +326,15 @@ export default function SettingsPanel() {
         // Refresh + sync drafts → input kembali kosong (saran),
         // tidak menyisakan nilai manual lama.
         await refreshAnalysis(targetSprint, true);
-        setFeedback({ kind: 'ok', text: 'Kapasitas manual dihapus — kembali ke saran.' });
+        setFeedback({
+          kind: 'ok',
+          text: ['Manual capacity removed. Using the suggested capacity.', 'Kapasitas manual dihapus. Kembali ke kapasitas yang disarankan.'],
+        });
       } catch (err) {
+        const detail = err instanceof Error ? err.message : String(err);
         setFeedback({
           kind: 'error',
-          text: `Gagal menghapus kapasitas: ${err instanceof Error ? err.message : String(err)}`,
+          text: [`Failed to remove capacity: ${detail}`, `Gagal menghapus kapasitas: ${detail}`],
         });
       } finally {
         setSaving(null);
@@ -314,64 +343,61 @@ export default function SettingsPanel() {
   };
 
   const settingsReady = settings.status === 'ok';
-  const unit =
-    analysis.status === 'ok'
-      ? ESTIMATION_UNIT_LABEL[analysis.data.estimationMode]
-      : null;
 
   return (
     <>
       {feedback && (
         <div
+          lang={language}
           className={`state-banner ${feedback.kind === 'ok' ? 'banner-empty' : 'banner-error'}`}
           role={feedback.kind === 'error' ? 'alert' : 'status'}
         >
-          {feedback.text}
+          {t(...feedback.text)}
         </div>
       )}
 
       {/* ---------- Mode Estimasi per Proyek ---------- */}
-      <section className="card">
-        <h2>Mode Estimasi</h2>
+      <section className="card" lang={language}>
+        <h2>{t('Estimation Mode', 'Mode Estimasi')}</h2>
         {projects.status === 'loading' && (
-          <p className="muted">Memuat daftar proyek…</p>
+          <p className="muted">{t('Loading projects…', 'Memuat daftar proyek…')}</p>
         )}
         {projects.status === 'error' && (
           <ErrorBanner error={projects.error} />
         )}
         {projects.status === 'ok' && projectId === null && (
           <div className="state-banner banner-empty">
-            <strong>Proyek tidak ditemukan</strong>
-            <p>Proyek terpilih tidak ada dalam daftar proyek yang dapat diakses.</p>
+            <strong>{t('Project not found', 'Proyek tidak ditemukan')}</strong>
+            <p>{t('The selected project is not in the list of accessible projects.', 'Proyek terpilih tidak ada dalam daftar proyek yang dapat diakses.')}</p>
           </div>
         )}
         {projectId !== null && (
           <>
             <p className="muted">
-              Proyek: <strong>{selectedProject?.name}</strong> (
-              {selectedProject?.key}) — konfigurasi per projectId{' '}
+              {t('Project', 'Proyek')}: <strong>{selectedProject?.name}</strong> (
+              {selectedProject?.key}) · {t('Project ID', 'ID proyek')}:{' '}
               <span className="mono">{projectId}</span>
             </p>
             {settings.status === 'loading' && (
-              <p className="muted">Memuat pengaturan…</p>
+              <p className="muted">{t('Loading settings…', 'Memuat pengaturan…')}</p>
             )}
             {settings.status === 'error' && (
               <div className="state-banner banner-error" role="alert">
-                <strong>Gagal memuat pengaturan</strong>
+                <strong>{t('Failed to load settings', 'Gagal memuat pengaturan')}</strong>
                 <p>{settings.message}</p>
               </div>
             )}
             {settingsReady && (
               <div className="selector-grid">
                 <label>
-                  Mode estimasi
+                  {t('Estimation mode', 'Mode estimasi')}
                   <select
                     value={estimationDraft}
                     onChange={(e) => setEstimationDraft(e.target.value)}
                   >
-                    {ESTIMATION_MODES.map((m) => (
-                      <option key={m.value} value={m.value}>
-                        {m.label}
+                    {Object.entries(modes).map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
                       </option>
                     ))}
                   </select>
@@ -382,52 +408,53 @@ export default function SettingsPanel() {
                     disabled={saving === 'estimation'}
                     onClick={saveEstimation}
                   >
-                    {saving === 'estimation' ? 'Menyimpan…' : 'Simpan Mode'}
+                    {saving === 'estimation' ? t('Saving…', 'Menyimpan…') : t('Save mode', 'Simpan mode')}
                   </button>
                 </div>
               </div>
             )}
             {analysis.status === 'ok' && (
               <p className="muted">
-                Mode efektif sprint ini:{' '}
-                <strong>{analysis.data.estimationMode}</strong>
+                {t('Mode used for this sprint', 'Mode yang digunakan untuk sprint ini')}:{' '}
+                <strong>{modes[analysis.data.estimationMode]}</strong>
                 {analysis.data.estimationSource === 'auto'
-                  ? ' (otomatis)'
-                  : ' (dikonfigurasi)'}
+                  ? t(' (automatic)', ' (otomatis)')
+                  : t(' (configured)', ' (dikonfigurasi)')}
               </p>
             )}
             <p className="muted">
-              &quot;Otomatis&quot; memakai deteksi default (Story Points → Time
-              Tracking → Jumlah Issue). Konfigurasi eksplisit berlaku untuk
-              seluruh sprint pada proyek ini.
+              {t(
+                'Automatic mode checks for Story Points first, then time tracking, then issue count. A manually selected mode applies to all sprints in this project.',
+                'Mode otomatis memeriksa Story Points terlebih dahulu, lalu pelacakan waktu, kemudian jumlah isu. Mode yang dipilih secara manual berlaku untuk semua sprint di proyek ini.',
+              )}
             </p>
           </>
         )}
       </section>
 
       {/* ---------- Threshold Klasifikasi ---------- */}
-      <section className="card">
-        <h2>Threshold Klasifikasi</h2>
+      <section className="card" lang={language}>
+        <h2>{t('Classification Thresholds', 'Ambang Batas Klasifikasi')}</h2>
         {settings.status === 'loading' && (
-          <p className="muted">Memuat pengaturan…</p>
+          <p className="muted">{t('Loading settings…', 'Memuat pengaturan…')}</p>
         )}
         {settings.status === 'error' && (
           <div className="state-banner banner-error" role="alert">
-            <strong>Gagal memuat pengaturan</strong>
+            <strong>{t('Failed to load settings', 'Gagal memuat pengaturan')}</strong>
             <p>{settings.message}</p>
           </div>
         )}
         {settingsReady && (
           <>
             <p className="muted">
-              Watch ≥ watch%, Overloaded ≥ overload%. Default Stage 4:{' '}
-              {settings.data.thresholds.watchPercent}% /{' '}
-              {settings.data.thresholds.overloadPercent}%. Overloaded harus
-              lebih besar dari Watch.
+              {t('Current thresholds', 'Ambang batas saat ini')}:{' '}
+              {t('Watch', 'Waspada')} ≥ {settings.data.thresholds.watchPercent}%,{' '}
+              {t('Overloaded', 'Kelebihan Beban')} ≥ {settings.data.thresholds.overloadPercent}%.{' '}
+              {t('Overloaded must be higher than Watch.', 'Batas Kelebihan Beban harus lebih tinggi dari batas Waspada.')}
             </p>
             <div className="selector-grid">
               <label>
-                Watch (%)
+                {t('Watch', 'Waspada')} (%)
                 <input
                   type="number"
                   min="0"
@@ -442,7 +469,7 @@ export default function SettingsPanel() {
                 />
               </label>
               <label>
-                Overloaded (%)
+                {t('Overloaded', 'Kelebihan Beban')} (%)
                 <input
                   type="number"
                   min="0"
@@ -462,7 +489,7 @@ export default function SettingsPanel() {
                   disabled={saving === 'thresholds'}
                   onClick={saveThresholds}
                 >
-                  {saving === 'thresholds' ? 'Menyimpan…' : 'Simpan Threshold'}
+                  {saving === 'thresholds' ? t('Saving…', 'Menyimpan…') : t('Save thresholds', 'Simpan ambang batas')}
                 </button>
               </div>
             </div>
@@ -471,19 +498,21 @@ export default function SettingsPanel() {
       </section>
 
       {/* ---------- Kapasitas Anggota per Sprint ---------- */}
-      <section className="card">
-        <h2>Kapasitas Anggota</h2>
+      <section className="card" lang={language}>
+        <h2>{t('Member Capacity', 'Kapasitas Anggota')}</h2>
         {!sprintReady && (
           <div className="state-banner banner-empty">
-            <strong>Belum ada sprint dipilih</strong>
+            <strong>{t('No sprint selected', 'Belum ada sprint yang dipilih')}</strong>
             <p>
-              Pilih board bertipe Scrum dan sprint pada bagian Konteks Analisis
-              untuk mengatur kapasitas anggota.
+              {t(
+                'Select a Scrum board and a sprint in Analysis Context to set member capacity.',
+                'Pilih papan Scrum dan sprint di bagian Konteks Analisis untuk mengatur kapasitas anggota.',
+              )}
             </p>
           </div>
         )}
         {sprintReady && analysis.status === 'loading' && (
-          <p className="muted">Memuat anggota sprint…</p>
+          <p className="muted">{t('Loading sprint members…', 'Memuat anggota sprint…')}</p>
         )}
         {sprintReady && analysis.status === 'error' && (
           <ErrorBanner error={analysis.error} />
@@ -492,19 +521,20 @@ export default function SettingsPanel() {
           <>
             {!analysis.data.complete && (
               <div className="state-banner banner-warning" role="alert">
-                <strong>Data tidak lengkap</strong>
+                <strong>{t('Incomplete data', 'Data tidak lengkap')}</strong>
                 <p>
-                  Issue sprint terambil parsial — daftar anggota mungkin tidak
-                  lengkap.
+                  {t(
+                    'Only some sprint issues were retrieved. The member list may be incomplete.',
+                    'Hanya sebagian isu sprint yang berhasil dimuat. Daftar anggota mungkin tidak lengkap.',
+                  )}
                 </p>
               </div>
             )}
             {analysis.data.members.length === 0 ? (
               <div className="state-banner banner-empty">
-                <strong>Tidak ada anggota</strong>
+                <strong>{t('No members', 'Tidak ada anggota')}</strong>
                 <p>
-                  Tidak ada issue unfinished yang memiliki assignee dalam
-                  sprint ini.
+                  {t('No one is assigned to unfinished issues in this sprint.', 'Tidak ada anggota yang ditugaskan untuk isu yang belum selesai dalam sprint ini.')}
                 </p>
               </div>
             ) : (
@@ -512,9 +542,9 @@ export default function SettingsPanel() {
                 <table className="data-table">
                   <thead>
                     <tr>
-                      <th>Anggota</th>
-                      <th>Kapasitas Saat Ini</th>
-                      <th>Atur Kapasitas ({unit ?? 'unit'})</th>
+                      <th>{t('Member', 'Anggota')}</th>
+                      <th>{t('Current Capacity', 'Kapasitas Saat Ini')}</th>
+                      <th>{t('Set Capacity', 'Atur Kapasitas')} ({unit})</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -526,12 +556,12 @@ export default function SettingsPanel() {
                             '—'
                           ) : (
                             <>
-                              {formatWorkload(m.capacity, unit ?? '')}
+                              {formatWorkload(m.capacity, unit, language)}
                               {m.capacityIsSuggested && !m.capacityConfigured && (
-                                <span className="badge-suggested">saran</span>
+                                <span className="badge-suggested">{t('suggested', 'saran')}</span>
                               )}
                               {m.capacityConfigured && m.capacityIsSuggested && (
-                                <span className="badge-suggested">tersimpan</span>
+                                <span className="badge-suggested">{t('saved', 'tersimpan')}</span>
                               )}
                               {!m.capacityIsSuggested && (
                                 <span className="badge-configured">manual</span>
@@ -545,7 +575,11 @@ export default function SettingsPanel() {
                               type="number"
                               min="0"
                               step="any"
-                              placeholder="kapasitas"
+                              placeholder={t('capacity', 'kapasitas')}
+                              aria-label={t(
+                                `Capacity for ${m.displayName} (${unit})`,
+                                `Kapasitas ${m.displayName} (${unit})`,
+                              )}
                               value={capacityDrafts[m.accountId] ?? ''}
                               onChange={(e) =>
                                 setCapacityDrafts((d) => ({
@@ -559,16 +593,16 @@ export default function SettingsPanel() {
                               disabled={saving === `capacity:${m.accountId}`}
                               onClick={() => saveCapacity(m.accountId)}
                             >
-                              {saving === `capacity:${m.accountId}` ? '…' : 'Simpan'}
+                              {saving === `capacity:${m.accountId}` ? t('Saving…', 'Menyimpan…') : t('Save', 'Simpan')}
                             </button>
                             {m.capacityConfigured && (
                               <button
                                 className="btn-secondary btn-reset"
                                 disabled={saving === `capacity:${m.accountId}`}
-                                title="Hapus kapasitas manual — kembali ke kapasitas saran"
+                                title={t('Remove manual capacity and use the suggested capacity', 'Hapus kapasitas manual dan gunakan kapasitas yang disarankan')}
                                 onClick={() => resetCapacity(m.accountId)}
                               >
-                                Reset ke Saran
+                                {t('Use suggestion', 'Gunakan saran')}
                               </button>
                             )}
                           </div>
@@ -580,10 +614,10 @@ export default function SettingsPanel() {
               </div>
             )}
             <p className="muted">
-              Kapasitas disimpan per sprint melalui Forge KVS. Nilai
-              &quot;saran&quot; adalah pembagian merata beban — bukan input
-              pengguna. Perubahan langsung memengaruhi analisis, dashboard,
-              dan rekomendasi.
+              {t(
+                'Capacity is set per sprint. Suggested values split the workload evenly and are not entered by users. Changes immediately affect the analysis, dashboard, and recommendations.',
+                'Kapasitas diatur per sprint. Nilai saran berasal dari pembagian beban kerja secara merata, bukan dari masukan pengguna. Perubahan langsung memengaruhi analisis, dasbor, dan rekomendasi.',
+              )}
             </p>
           </>
         )}

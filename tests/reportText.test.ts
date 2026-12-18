@@ -106,6 +106,43 @@ describe('formatReportTimestamp', () => {
 });
 
 describe('buildReportText', () => {
+  it('renders English sections without translating Jira names or changing metrics', () => {
+    const data = sampleAnalysis();
+    data.members[0].displayName = 'Anggota Utama';
+    const ctx = { ...CTX, projectName: 'Proyek Baru', sprintName: 'Tahap Dua' };
+    const text = buildReportText(data, ctx, GENERATED, 'en');
+    expect(text).toContain('TEAM REPORT — CODEGEIST-AURA');
+    expect(text).toContain('Generated: 2025-01-15 14:30:22 UTC');
+    expect(text).toContain('Project: Proyek Baru (KAN)');
+    expect(text).toContain('Sprint: Tahap Dua (id 5)');
+    expect(text).toContain('Data status: COMPLETE');
+    expect(text).toContain('KPI SUMMARY');
+    expect(text).toContain('Average utilization: 116.7% (based on 3 members)');
+    expect(text).toContain('OVERLOADED MEMBERS (2)');
+    expect(text).toContain('WORKLOAD CONCENTRATION');
+    expect(text).toContain('1. Anggota Utama — 20 story points (57.1%)');
+    expect(text).toContain('KEY FINDINGS');
+    expect(text).toContain('2 unfinished issues are unassigned.');
+  });
+
+  it.each([['time', 'hours'], ['count', 'issues']] as const)(
+    'uses English %s units in partial reports', (estimationMode, unit) => {
+      const data = analysis({ ...sampleAnalysis(), estimationMode, complete: false, stoppedReason: 'max-pages' });
+      const text = buildReportText(data, CTX, GENERATED, 'en');
+      expect(text).toContain('Data status: PARTIAL');
+      expect(text).toContain('max-pages');
+      expect(text).toContain(`Total workload: 35 ${unit}`);
+      expect(text).toContain(`Alice — 20 ${unit}`);
+    },
+  );
+
+  it('explains missing capacity and empty workload in English', () => {
+    const text = buildReportText(analysis({}), CTX, GENERATED, 'en');
+    expect(text).toContain('Average utilization: unavailable');
+    expect(text).toContain('No overloaded members.');
+    expect(text).toContain('No measurable workload to analyze.');
+  });
+
   it('output deterministik untuk input + timestamp sama', () => {
     const a = sampleAnalysis();
     expect(buildReportText(a, CTX, GENERATED)).toBe(
