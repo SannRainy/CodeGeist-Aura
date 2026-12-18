@@ -230,8 +230,8 @@ Checklist umum Tahap 7:
 - [ ] Pastikan repository GitHub publik tidak memuat secret atau artefak yang tidak seharusnya dibagikan.
 - [ ] Lengkapi README dan dokumentasi dalam bahasa Inggris.
 - [ ] Siapkan video demo berdurasi kurang dari lima menit.
-- [ ] Pastikan demo memperlihatkan alur utama menggunakan data Jira yang nyata atau data uji yang representatif.
-- [ ] Siapkan deskripsi produk dan kategori submission.
+- [x] Pastikan demo memperlihatkan alur utama menggunakan data Jira yang nyata atau data uji yang representatif. Demo lokal sintetis (`npm run demo`), bukan video atau verifikasi Jira.
+- [x] Siapkan deskripsi produk dan kategori submission. Lihat [DEMO.md](DEMO.md).
 - [ ] Lengkapi halaman Devpost dengan deskripsi, kategori Apps for Software Teams, repository, tautan instalasi, dan video demo.
 - [ ] Periksa kembali seluruh tautan dan akses submission.
 - [ ] Submit sebelum 22 Desember 2026, pukul 12:00 PST.

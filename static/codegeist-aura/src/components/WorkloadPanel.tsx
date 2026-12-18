@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useLanguage } from '../language';
 import {
   getSettings,
   getSprintAnalysis,
@@ -13,7 +14,7 @@ import {
 } from '../../../../src/shared/analysis';
 import { ESTIMATION_UNIT_LABEL } from '../../../../src/shared/workload';
 import { removeCapacityOverride } from '../../../../src/shared/settingsOps';
-import UnassignedIssueList from './UnassignedIssueList';
+import UnassignedIssueList, { formatWorkload, unitLabel } from './UnassignedIssueList';
 import type { ServiceError } from '../../../../src/shared/jiraTypes';
 import type { AppSettings } from '../../../../src/shared/types';
 
@@ -22,26 +23,36 @@ type LoadState<T> =
   | { status: 'ok'; data: T }
   | { status: 'error'; error: ServiceError };
 
-function ErrorBanner({ error }: { error: ServiceError }) {
-  const classified = classifyServiceError(error);
+export function ErrorBanner({ error }: { error: ServiceError }) {
+  const { language, t } = useLanguage();
+  const classified = classifyServiceError(error, language);
   return (
     <div className={`state-banner banner-${classified.kind}`} role="alert">
       <strong>{classified.title}</strong>
       <p>{classified.message}</p>
-      <p className="muted">Detail teknis: {error.message}</p>
+      <p className="muted">{t('Technical details', 'Detail teknis')}: {error.message}</p>
     </div>
   );
 }
 
-export function formatWorkload(value: number, unit: string): string {
-  const rounded = Math.round(value * 10) / 10;
-  return `${Number.isInteger(rounded) ? rounded : rounded.toFixed(1)} ${unit}`;
-}
+export { formatWorkload };
 
-function formatEstimate(e: IssueEvidence): string {
-  if (e.estimateValue === null) return 'tanpa estimasi';
-  const v = Math.round(e.estimateValue * 10) / 10;
-  return `${Number.isInteger(v) ? v : v.toFixed(1)} ${e.estimateUnit}`;
+export function IncompleteData({ reason }: { reason: SprintAnalysis['stoppedReason'] }) {
+  const { t } = useLanguage();
+  const reasons = {
+    'max-pages': t('page limit reached', 'batas halaman tercapai'),
+    error: t('request failed', 'permintaan gagal'),
+    'empty-next-token': t('missing next page token', 'token halaman berikutnya tidak tersedia'),
+  };
+  return (
+    <div className="state-banner banner-warning" role="alert">
+      <strong>{t('Incomplete data', 'Data tidak lengkap')}</strong>
+      <p>
+        {t('The results below include only some sprint issues', 'Hasil di bawah hanya mencakup sebagian isu sprint')}
+        {' '}({reason ? reasons[reason] : t('unknown reason', 'alasan tidak diketahui')}).
+      </p>
+    </div>
+  );
 }
 
 export function ClassificationBadge({
@@ -51,41 +62,32 @@ export function ClassificationBadge({
   classification: MemberClassification;
   suggested: boolean;
 }) {
-  const label = CLASSIFICATION_LABEL[classification];
+  const { t } = useLanguage();
+  const label = t(CLASSIFICATION_LABEL[classification], {
+    'on-track': 'Sesuai rencana',
+    watch: 'Perlu perhatian',
+    overloaded: 'Kelebihan beban',
+    unknown: 'Tidak diketahui',
+  }[classification]);
   const title = suggested
-    ? `${label} — dihitung dari kapasitas saran (belum dikonfirmasi manual)`
+    ? `${label} — ${t('based on suggested capacity (not manually confirmed)', 'dihitung dari kapasitas saran (belum dikonfirmasi manual)')}`
     : label;
   return (
     <span
       className={`badge-classification badge-${classification}`}
       title={title}
     >
-      {suggested ? `${label} · saran` : label}
+      {suggested ? `${label} · ${t('suggested', 'saran')}` : label}
     </span>
   );
 }
 
-import IssueLink from './IssueLink';
-
-function EvidenceList({ issues }: { issues: IssueEvidence[] }) {
+export function EvidenceList({ issues }: { issues: IssueEvidence[] }) {
+  const { t } = useLanguage();
   if (issues.length === 0) {
-    return <p className="muted">Tidak ada issue unfinished yang berkontribusi.</p>;
+    return <p className="muted">{t('No unfinished issues contribute to this workload.', 'Tidak ada isu yang belum selesai yang berkontribusi pada beban kerja ini.')}</p>;
   }
-  return (
-    <ul className="evidence-list">
-      {issues.map((issue) => (
-        <li key={issue.key}>
-          <IssueLink issueKey={issue.key} browseUrl={issue.browseUrl} />{' '}
-          <span className="muted">
-            {issue.summary}
-            {issue.status ? ` · ${issue.status}` : ''}
-            {issue.priority ? ` · ${issue.priority}` : ''}
-            {` · ${formatEstimate(issue)}`}
-          </span>
-        </li>
-      ))}
-    </ul>
-  );
+  return <UnassignedIssueList issues={issues} />;
 }
 
 /**
@@ -95,6 +97,8 @@ function EvidenceList({ issues }: { issues: IssueEvidence[] }) {
  * kapasitas yang persist ke Forge KVS.
  */
 export default function WorkloadPanel({ sprintId }: { sprintId: number }) {
+  const { language, t } = useLanguage();
+  const heading = t('Workload Analysis', 'Analisis Beban Kerja');
   const [report, setReport] = useState<LoadState<SprintAnalysis>>({
     status: 'loading',
   });
@@ -102,7 +106,9 @@ export default function WorkloadPanel({ sprintId }: { sprintId: number }) {
     Record<string, string>
   >({});
   const [savingKey, setSavingKey] = useState<string | null>(null);
-  const [saveError, setSaveError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<
+    'invalid' | { action: 'save' | 'reset'; message: string } | null
+  >(null);
 
   const load = useCallback(async () => {
     setReport({ status: 'loading' });
@@ -130,14 +136,8 @@ export default function WorkloadPanel({ sprintId }: { sprintId: number }) {
     async (accountId: string) => {
       const raw = capacityDrafts[accountId];
       const value = Number(raw);
-      const unitLabel =
-        report.status === 'ok'
-          ? ESTIMATION_UNIT_LABEL[report.data.estimationMode]
-          : 'unit aktif';
       if (raw === undefined || raw.trim() === '' || !Number.isFinite(value) || value <= 0) {
-        setSaveError(
-          `Kapasitas untuk anggota harus berupa angka positif (satuan: ${unitLabel}).`,
-        );
+        setSaveError('invalid');
         return;
       }
       setSaveError(null);
@@ -154,14 +154,12 @@ export default function WorkloadPanel({ sprintId }: { sprintId: number }) {
         await setSettings(next);
         await load();
       } catch (err) {
-        setSaveError(
-          `Gagal menyimpan kapasitas: ${err instanceof Error ? err.message : String(err)}`,
-        );
+        setSaveError({ action: 'save', message: err instanceof Error ? err.message : String(err) });
       } finally {
         setSavingKey(null);
       }
     },
-    [capacityDrafts, report, sprintId, load],
+    [capacityDrafts, sprintId, load],
   );
 
   const resetCapacity = useCallback(
@@ -174,9 +172,7 @@ export default function WorkloadPanel({ sprintId }: { sprintId: number }) {
         await setSettings(next);
         await load();
       } catch (err) {
-        setSaveError(
-          `Gagal menghapus kapasitas manual: ${err instanceof Error ? err.message : String(err)}`,
-        );
+        setSaveError({ action: 'reset', message: err instanceof Error ? err.message : String(err) });
       } finally {
         setSavingKey(null);
       }
@@ -187,15 +183,15 @@ export default function WorkloadPanel({ sprintId }: { sprintId: number }) {
   if (report.status === 'loading') {
     return (
       <section className="card">
-        <h2>Analisis Beban Kerja</h2>
-        <p className="muted">Menghitung workload sprint…</p>
+        <h2>{heading}</h2>
+        <p className="muted">{t('Calculating sprint workload…', 'Menghitung beban kerja sprint…')}</p>
       </section>
     );
   }
   if (report.status === 'error') {
     return (
       <section className="card">
-        <h2>Analisis Beban Kerja</h2>
+        <h2>{heading}</h2>
         <ErrorBanner error={report.error} />
       </section>
     );
@@ -203,37 +199,29 @@ export default function WorkloadPanel({ sprintId }: { sprintId: number }) {
 
   const data = report.data;
   const unit = ESTIMATION_UNIT_LABEL[data.estimationMode];
+  const localizedUnit = unitLabel(unit, language);
 
   return (
     <section className="card">
-      <h2>Analisis Beban Kerja</h2>
-      {!data.complete && (
-        <div className="state-banner banner-warning" role="alert">
-          <strong>Data tidak lengkap</strong>
-          <p>
-            Issue sprint terambil parsial ({data.stoppedReason ?? 'unknown'}) —
-            angka di bawah bukan data lengkap.
-          </p>
-        </div>
-      )}
+      <h2>{heading}</h2>
+      {!data.complete && <IncompleteData reason={data.stoppedReason} />}
       <p className="muted">
-        Mode estimasi:{' '}
-        <strong>{data.estimationMode}</strong>
-        {data.estimationSource === 'auto' ? ' (otomatis)' : ' (dikonfigurasi)'}
+        {t('Estimation mode', 'Mode estimasi')}: <strong>{localizedUnit}</strong>
+        {' '}({data.estimationSource === 'auto' ? t('automatic', 'otomatis') : t('configured', 'dikonfigurasi')})
         {data.storyPointsField &&
-          ` — field: ${data.storyPointsField.name} (${data.storyPointsField.id})`}
-        {' · '}Total: {formatWorkload(data.totals.workload, unit)} ·{' '}
-        {data.totals.memberCount} anggota ·{' '}
-        {data.totals.unassignedCount} issue belum ditugaskan
-        {' · '}Ambang watch ≥{data.thresholdsUsed.watchPercent}% ·
-        overloaded ≥{data.thresholdsUsed.overloadPercent}%
+          ` — ${t('field', 'kolom')}: ${data.storyPointsField.name} (${data.storyPointsField.id})`}
+        {' · '}Total: {formatWorkload(data.totals.workload, unit, language)} ·{' '}
+        {data.totals.memberCount} {t(data.totals.memberCount === 1 ? 'member' : 'members', 'anggota')} ·{' '}
+        {data.totals.unassignedCount} {t(data.totals.unassignedCount === 1 ? 'unassigned issue' : 'unassigned issues', 'isu belum ditugaskan')}
+        {' · '}{t('Thresholds: watch', 'Ambang: perlu perhatian')} ≥{data.thresholdsUsed.watchPercent}% ·{' '}
+        {t('overloaded', 'kelebihan beban')} ≥{data.thresholdsUsed.overloadPercent}%
       </p>
 
       {data.members.length === 0 ? (
         <div className="state-banner banner-empty">
-          <strong>Tidak ada anggota</strong>
+          <strong>{t('No members', 'Tidak ada anggota')}</strong>
           <p>
-            Tidak ada issue unfinished yang memiliki assignee dalam sprint ini.
+            {t('No unfinished issues are assigned in this sprint.', 'Tidak ada isu yang belum selesai dengan penanggung jawab dalam sprint ini.')}
           </p>
         </div>
       ) : (
@@ -241,12 +229,12 @@ export default function WorkloadPanel({ sprintId }: { sprintId: number }) {
           <table className="data-table">
             <thead>
               <tr>
-                <th>Anggota</th>
-                <th>Issue</th>
-                <th>Workload</th>
-                <th>Kapasitas</th>
-                <th>Utilisasi</th>
-                <th>Klasifikasi</th>
+                <th>{t('Member', 'Anggota')}</th>
+                <th>{t('Issues', 'Isu')}</th>
+                <th>{t('Workload', 'Beban Kerja')}</th>
+                <th>{t('Capacity', 'Kapasitas')}</th>
+                <th>{t('Utilization', 'Utilisasi')}</th>
+                <th>{t('Classification', 'Klasifikasi')}</th>
               </tr>
             </thead>
             <tbody>
@@ -257,15 +245,15 @@ export default function WorkloadPanel({ sprintId }: { sprintId: number }) {
                     {m.issuesMissingEstimate > 0 && (
                       <span
                         className="muted"
-                        title={`${m.issuesMissingEstimate} issue tanpa estimasi pada mode aktif`}
+                        title={`${t('Issues without estimates in the current mode', 'Isu tanpa estimasi pada mode aktif')}: ${m.issuesMissingEstimate}`}
                       >
                         {' '}
-                        ({m.issuesMissingEstimate} tanpa estimasi)
+                        ({m.issuesMissingEstimate} {t('without estimates', 'tanpa estimasi')})
                       </span>
                     )}
                   </td>
                   <td>{m.issueCount}</td>
-                  <td>{formatWorkload(m.workload, unit)}</td>
+                  <td>{formatWorkload(m.workload, unit, language)}</td>
                   <td>
                     {m.capacity === null ? (
                       '—'
@@ -273,10 +261,10 @@ export default function WorkloadPanel({ sprintId }: { sprintId: number }) {
                       <>
                         {m.capacity}{' '}
                         {m.capacityIsSuggested && !m.capacityConfigured && (
-                          <span className="badge-suggested">saran</span>
+                          <span className="badge-suggested">{t('suggested', 'saran')}</span>
                         )}
                         {m.capacityConfigured && m.capacityIsSuggested && (
-                          <span className="badge-suggested">tersimpan</span>
+                          <span className="badge-suggested">{t('saved', 'tersimpan')}</span>
                         )}
                         {!m.capacityIsSuggested && (
                           <span className="badge-configured">manual</span>
@@ -286,7 +274,8 @@ export default function WorkloadPanel({ sprintId }: { sprintId: number }) {
                             type="number"
                             min="0"
                             step="any"
-                            placeholder="kapasitas"
+                            placeholder={t('capacity', 'kapasitas')}
+                            aria-label={`${t('Capacity for', 'Kapasitas untuk')} ${m.displayName} (${localizedUnit})`}
                             value={capacityDrafts[m.accountId] ?? ''}
                             onChange={(e) =>
                               setCapacityDrafts((d) => ({
@@ -300,16 +289,16 @@ export default function WorkloadPanel({ sprintId }: { sprintId: number }) {
                             disabled={savingKey === m.accountId}
                             onClick={() => void saveCapacity(m.accountId)}
                           >
-                            {savingKey === m.accountId ? '…' : 'Simpan'}
+                            {savingKey === m.accountId ? '…' : t('Save', 'Simpan')}
                           </button>
                           {m.capacityConfigured && (
                             <button
                               className="btn-secondary btn-reset"
                               disabled={savingKey === m.accountId}
-                              title="Hapus kapasitas manual — kembali ke kapasitas saran"
+                              title={t('Remove manual capacity and restore suggested capacity', 'Hapus kapasitas manual dan kembali ke kapasitas saran')}
                               onClick={() => void resetCapacity(m.accountId)}
                             >
-                              Reset ke Kapasitas Saran
+                              {t('Reset to Suggested Capacity', 'Kembali ke Kapasitas Saran')}
                             </button>
                           )}
                         </div>
@@ -347,7 +336,7 @@ export default function WorkloadPanel({ sprintId }: { sprintId: number }) {
                     <td colSpan={6}>
                       <details>
                         <summary>
-                          Evidence — {m.displayName} ({m.evidence.length} issue)
+                          {t('Evidence', 'Bukti')} — {m.displayName} ({m.evidence.length} {t(m.evidence.length === 1 ? 'issue' : 'issues', 'isu')})
                         </summary>
                         <EvidenceList issues={m.evidence} />
                       </details>
@@ -362,9 +351,9 @@ export default function WorkloadPanel({ sprintId }: { sprintId: number }) {
 
       {data.unassignedIssues.length > 0 && (
         <div className="unassigned-section">
-          <h3>Issue Belum Ditugaskan ({data.unassignedIssues.length})</h3>
+          <h3>{t('Unassigned Issues', 'Isu Belum Ditugaskan')} ({data.unassignedIssues.length})</h3>
           <p className="muted">
-            Issue unfinished dalam sprint ini yang belum memiliki assignee.
+            {t('Unfinished sprint issues with no assignee.', 'Isu yang belum selesai dalam sprint ini dan belum memiliki penanggung jawab.')}
           </p>
           <UnassignedIssueList issues={data.unassignedIssues} />
         </div>
@@ -372,14 +361,19 @@ export default function WorkloadPanel({ sprintId }: { sprintId: number }) {
 
       {saveError && (
         <div className="state-banner banner-error" role="alert">
-          {saveError}
+          {saveError === 'invalid'
+            ? t(`Member capacity must be a positive number (unit: ${localizedUnit}).`,
+                `Kapasitas anggota harus berupa angka positif (satuan: ${localizedUnit}).`)
+            : `${saveError.action === 'save'
+                ? t('Failed to save capacity', 'Gagal menyimpan kapasitas')
+                : t('Failed to remove manual capacity', 'Gagal menghapus kapasitas manual')}: ${saveError.message}`}
         </div>
       )}
       <p className="muted">
-        Kapasitas disimpan per sprint melalui Forge KVS. Nilai &quot;saran&quot;{' '}
-        adalah pembagian merata beban — klasifikasi berdasarkan kapasitas
-        saran ditandai &quot;· saran&quot; dan bukan overload terkonfirmasi.
-        Analisis bersifat read-only; tidak ada perubahan di Jira.
+        {t(
+          'Capacity applies per sprint. Suggested capacity divides the workload equally. Classifications marked “· suggested” use this estimate and do not confirm overload. This analysis is read-only and does not change Jira.',
+          'Kapasitas berlaku per sprint. Kapasitas saran membagi beban kerja secara merata. Klasifikasi bertanda “· saran” menggunakan perkiraan ini dan tidak memastikan adanya kelebihan beban. Analisis ini hanya membaca data dan tidak mengubah Jira.',
+        )}
       </p>
     </section>
   );
