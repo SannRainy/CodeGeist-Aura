@@ -1,4 +1,6 @@
 import { invoke, view } from '@forge/bridge';
+declare const __LOCAL_DEMO__: boolean;
+export const isDemo = __LOCAL_DEMO__;
 import type {
   AppInfo,
   AppSettings,

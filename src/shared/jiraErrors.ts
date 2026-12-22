@@ -40,66 +40,76 @@ export interface ClassifiedServiceError {
   message: string;
 }
 
-export function classifyServiceError(error: ServiceError): ClassifiedServiceError {
+export function classifyServiceError(
+  error: ServiceError,
+  language: 'en' | 'id' = 'id',
+): ClassifiedServiceError {
+  const t = (en: string, id: string) => language === 'en' ? en : id;
   switch (error.code) {
     case 'invalid-input':
       return {
         kind: 'invalid-input',
-        title: 'Input tidak valid',
-        message: error.message || 'Parameter yang dikirim tidak valid.',
+        title: t('Invalid input', 'Input tidak valid'),
+        message: error.message || t('The supplied parameters are invalid.', 'Parameter yang dikirim tidak valid.'),
       };
     case 'storage-error':
       return {
         kind: 'storage',
-        title: 'Penyimpanan tidak tersedia',
-        message:
-          'Pengaturan aplikasi tidak dapat diakses (Forge KVS). ' +
-          'Data Jira tidak terpengaruh — coba muat ulang atau hubungi administrator.',
+        title: t('Storage unavailable', 'Penyimpanan tidak tersedia'),
+        message: t(
+          'Cannot access app settings (Forge KVS). Jira data is unaffected. Reload the page or contact your administrator.',
+          'Pengaturan aplikasi tidak dapat diakses (Forge KVS). Data Jira tidak terpengaruh — coba muat ulang atau hubungi administrator.',
+        ),
       };
     case 'unauthorized':
     case 'forbidden':
       return {
         kind: 'permission',
-        title: 'Akses Jira ditolak',
-        message:
-          'Anda tidak memiliki izin untuk mengambil data ini dari Jira. ' +
-          'Periksa permission akun Anda atau hubungi administrator situs.',
+        title: t('Jira access denied', 'Akses Jira ditolak'),
+        message: t(
+          'You do not have permission to retrieve this data from Jira. Check your account permissions or contact your site administrator.',
+          'Anda tidak memiliki izin untuk mengambil data ini dari Jira. Periksa permission akun Anda atau hubungi administrator situs.',
+        ),
       };
     case 'not-found':
       return {
         kind: 'not-found',
-        title: 'Data tidak ditemukan',
-        message:
-          'Resource Jira yang diminta tidak ditemukan. ' +
-          'Board atau sprint mungkin sudah dihapus atau dipindahkan.',
+        title: t('Data not found', 'Data tidak ditemukan'),
+        message: t(
+          'Jira could not find the requested resource. The board or sprint may have been deleted or moved.',
+          'Resource Jira yang diminta tidak ditemukan. Board atau sprint mungkin sudah dihapus atau dipindahkan.',
+        ),
       };
     case 'rate-limited':
       return {
         kind: 'rate-limited',
-        title: 'Terlalu banyak permintaan',
-        message:
-          'Jira membatasi laju permintaan (rate limit). ' +
-          'Tunggu beberapa saat lalu coba lagi.',
+        title: t('Too many requests', 'Terlalu banyak permintaan'),
+        message: t(
+          'Jira is limiting requests. Wait a moment and try again.',
+          'Jira membatasi laju permintaan (rate limit). Tunggu beberapa saat lalu coba lagi.',
+        ),
       };
     case 'network-error':
       return {
         kind: 'network',
-        title: 'Koneksi gagal',
-        message:
+        title: t('Connection failed', 'Koneksi gagal'),
+        message: t(
+          'Cannot connect to Jira. Check your connection and try again.',
           'Tidak dapat terhubung ke Jira. Periksa koneksi Anda lalu coba lagi.',
+        ),
       };
     case 'jira-api-error':
     case 'invalid-response':
       return {
         kind: 'api',
-        title: 'Kesalahan Jira API',
-        message: error.message || 'Terjadi kesalahan saat mengambil data dari Jira.',
+        title: t('Jira API error', 'Kesalahan Jira API'),
+        message: error.message || t('Failed to retrieve data from Jira.', 'Terjadi kesalahan saat mengambil data dari Jira.'),
       };
     default:
       return {
         kind: 'unknown',
-        title: 'Terjadi kesalahan',
-        message: error.message || 'Terjadi kesalahan yang tidak diketahui.',
+        title: t('Something went wrong', 'Terjadi kesalahan'),
+        message: error.message || t('An unknown error occurred.', 'Terjadi kesalahan yang tidak diketahui.'),
       };
   }
 }

@@ -27,7 +27,7 @@ Snapshot: 3 Desember 2026
 | 5. Recommendations | VERIFIED — live | `buildRecommendations` + `getSprintRecommendations` + `RecommendationsPanel`; 37 unit test + 7 test service; contoh live: KAN-4 → Sannrainy, utilisasi penerima 33,3% → 66,7% (deploy v3.8.0, disetujui owner, 3 Des). |
 | 6. Dashboard, Settings & Reports | IMPLEMENTED — deployed v3.12.0 | App shell view-switcher + `SprintContext` global (6a, VERIFIED live v3.9.0); Dashboard KPI + member cards (6b); Settings kapasitas/estimasi/threshold (6c); Team Report deterministik + Copy Summary (6d). Deploy v3.9.0–v3.12.0 oleh owner; persetujuan owner diterima. Screenshot per layar belum dicatat. |
 | 7. Validation, Testing & Compliance | IMPLEMENTED — verified lokal | 7a error-mapping murni + no-retry; 7b `sanitizeAppSettings` validasi server-side sebelum KVS write; 7c edge/scale/storage tests; 7d security & permission audit (2 scope tidak terpakai, temuan Low/Info terdokumentasi); 7e dokumentasi. 299/299 test PASS; typecheck/lint/build/forge lint PASS. Tanpa perubahan perilaku UI atau Jira mutation; tanpa deploy Stage 7. Live respons 403/404/429 ke Jira nyata tidak dapat dipaksakan — NOT VERIFIED live. |
-| 8. Deployment, Demo & Submission | NOT STARTED | Deployment development selesai. Deployment production dan deliverable submission belum diverifikasi. |
+| 8. Deployment, Demo & Submission | PARTIAL | Demo lokal dan panduan tersedia. Video, deployment production dan submission belum diverifikasi. |
 
 ### Current Product State
 
@@ -339,6 +339,30 @@ Format catatan baru:
 Jangan mengganti hasil pengujian lama tanpa menyimpan konteks perubahan. Jika suatu fitur berubah dari belum terverifikasi menjadi terverifikasi, catat bukti pengujian barunya.
 
 ---
+
+### 18 Des 2026: demo lokal (macOS, Node 22.20.0)
+
+PASS: `npm run demo` di browser, enam tampilan dengan data sintetis. DEMO-5 dan DEMO-2 memproyeksikan utilisasi Bima 20% ke 40% lalu 90%. Pengaturan kapasitas Nadia dari 10 ke 15 mengubah dashboard dari 130% ke 86,7%, tanpa perubahan issue. `npm run build` berhasil; teks fixture tidak ditemukan di bundle produksi. Lihat [DEMO.md](DEMO.md). NOT VERIFIED: runtime Jira, KVS dan Forge lint pada mesin ini. Tidak ada deploy.
+
+### 18 Des 2026: perbandingan beban tim (demo lokal)
+
+PASS: `npm test` (301/301), `npm run typecheck`, `npm run lint`, `npm run build`. Di browser, rincian Nadia menampilkan DEMO-1 dan DEMO-2. Bandingkan dampak memperlihatkan proyeksi kumulatif Nadia 130% ke 80%, Bima 20% ke 90%, Sari tetap 80%. Tombol tinjau membuka dua langkah berurutan. Grafik tampil tanpa luapan horizontal dalam frame 360 dan 1280 piksel. Bukti regresi: `tests/demoBridge.test.ts`. Belum diuji di Jira atau dideploy.
+
+### 18 Des 2026: simulasi interaktif (demo lokal)
+
+PASS: `npm test` (304/304), `npm run typecheck`, `npm run lint`, `npm run build`. Pada lebar 360 dan 1280 piksel, utilisasi Bima terproyeksi 20% tanpa pilihan, 40% dengan DEMO-5, 70% dengan DEMO-2, 90% dengan keduanya. `tests/demoBridge.test.ts` memeriksa empat kombinasi, jumlah overload dan issue tanpa assignee, serta analisis awal yang tidak berubah. Tidak ada deploy atau verifikasi Jira.
+
+### 18 Des 2026: Team Balance Score (demo lokal)
+
+PASS di browser pada lebar 360 dan 1280 piksel: skor awal 62,2, DEMO-5 saja 68,9, DEMO-2 saja 95,6, keduanya 95,6. Skor menggunakan 100 dikurangi rata-rata deviasi absolut utilisasi dalam poin persentase, minimum 0. Bukan indikator overload. Belum diverifikasi di Jira.
+
+### 18 Des 2026: risiko sprint (demo lokal)
+
+PASS: `npm test` (311/311), `npm run typecheck`, `npm run lint`, `npm run build`. Di browser 360 dan 1280 piksel, risiko tinggi pada kondisi awal dan DEMO-5 saja, perlu ditinjau pada DEMO-2 saja, tidak ada indikasi untuk kedua langkah. Rincian DEMO-5 tampil. Beban termasuk issue tanpa assignee tetap 25 dari kapasitas 30 story points. `tests/dashboard.test.ts` mencakup kapasitas saran, estimasi hilang, ambang dan data parsial. Tanpa deploy atau pengujian Jira.
+
+### 18 Des 2026: antarmuka Inggris dan Indonesia (demo lokal)
+
+PASS: `npm test` (323/323), `npm run typecheck`, `npm run lint`, `npm run build`. Enam layar dibuka dalam kedua bahasa pada lebar 360 dan 1280 piksel tanpa luapan horizontal halaman. Pilihan satu dari dua rekomendasi bertahan saat bahasa berganti. Pratinjau laporan tampil sesuai pilihan. Bahasa awal Inggris, preferensi disimpan di browser bila tersedia. Belum diuji dalam iframe Jira dan belum dideploy.
 
 ## 10. Related Documents
 

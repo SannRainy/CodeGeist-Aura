@@ -28,6 +28,26 @@ describe('classifyJiraStatus', () => {
 });
 
 describe('classifyServiceError', () => {
+  it.each([
+    ['invalid-input', 'Invalid input', 'parameters'],
+    ['storage-error', 'Storage unavailable', 'app settings'],
+    ['forbidden', 'Jira access denied', 'permissions'],
+    ['not-found', 'Data not found', 'deleted or moved'],
+    ['rate-limited', 'Too many requests', 'try again'],
+    ['network-error', 'Connection failed', 'Check your connection'],
+    ['invalid-response', 'Jira API error', 'retrieve data'],
+  ] as const)('localizes %s without changing its classification', (code, title, message) => {
+    const error = err(code, '');
+    const result = classifyServiceError(error, 'en');
+    expect(result.kind).toBe(classifyServiceError(error).kind);
+    expect(result.title).toBe(title);
+    expect(result.message).toContain(message);
+  });
+
+  it('preserves the original Jira API message in English', () => {
+    expect(classifyServiceError(err('jira-api-error', 'HTTP 500'), 'en').message).toBe('HTTP 500');
+  });
+
   it('mengklasifikasikan unauthorized dan forbidden sebagai permission', () => {
     expect(classifyServiceError(err('unauthorized')).kind).toBe('permission');
     expect(classifyServiceError(err('forbidden')).kind).toBe('permission');

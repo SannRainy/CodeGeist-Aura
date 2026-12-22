@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useLanguage } from '../language';
 import { getSprintAnalysis } from '../services/bridge';
 import { useSprintContext } from '../sprintContext';
 import { classifyServiceError } from '../../../../src/shared/jiraErrors';
@@ -14,12 +15,13 @@ type LoadState<T> =
 type CopyState = 'idle' | 'copying' | 'copied' | 'manual';
 
 function ErrorBanner({ error }: { error: ServiceError }) {
-  const classified = classifyServiceError(error);
+  const { language, t } = useLanguage();
+  const classified = classifyServiceError(error, language);
   return (
     <div className={`state-banner banner-${classified.kind}`} role="alert">
       <strong>{classified.title}</strong>
       <p>{classified.message}</p>
-      <p className="muted">Detail teknis: {error.message}</p>
+      <p className="muted">{t('Technical details', 'Detail teknis')}: {error.message}</p>
     </div>
   );
 }
@@ -30,6 +32,8 @@ function ErrorBanner({ error }: { error: ServiceError }) {
  * Copy Summary + fallback clipboard/manual.
  */
 export default function TeamReport() {
+  const { language, t } = useLanguage();
+  const title = t('Team Report', 'Laporan Tim');
   const {
     sprintId,
     boardLacksSprintSupport,
@@ -43,9 +47,10 @@ export default function TeamReport() {
   const [copyState, setCopyState] = useState<CopyState>('idle');
 
   useEffect(() => {
-    // Reset status salin — "Tersalin ✓" sprint lama tidak boleh
-    // terbawa ke laporan sprint baru.
     setCopyState('idle');
+  }, [sprintId, language]);
+
+  useEffect(() => {
     if (sprintId === null) return;
     let cancelled = false;
     setState({ status: 'loading' });
@@ -73,16 +78,15 @@ export default function TeamReport() {
         ? `Sprint ${sprintId}`
         : '';
 
-  // Teks laporan dibangun ulang hanya saat data sprint atau nama
-  // konteks berubah — timestamp = waktu laporan dibuat.
   const reportText = useMemo(() => {
     if (state.status !== 'ok') return null;
     return buildReportText(
       state.data,
       { projectName, projectKey, sprintName },
       new Date(),
+      language,
     );
-  }, [state, projectName, projectKey, sprintName]);
+  }, [state, projectName, projectKey, sprintName, language]);
 
   const copySummary = async () => {
     if (reportText === null) return;
@@ -112,12 +116,14 @@ export default function TeamReport() {
   if (boardLacksSprintSupport || sprintId === null) {
     return (
       <section className="card">
-        <h2>Laporan Tim</h2>
+        <h2>{title}</h2>
         <div className="state-banner banner-empty">
-          <strong>Belum ada sprint dipilih</strong>
+          <strong>{t('No sprint selected', 'Belum ada sprint dipilih')}</strong>
           <p>
-            Pilih board bertipe Scrum dan sprint pada bagian Konteks Analisis
-            untuk membuat laporan tim.
+            {t(
+              'Select a Scrum board and a sprint in Analysis Context to generate a team report.',
+              'Pilih board bertipe Scrum dan sprint pada bagian Konteks Analisis untuk membuat laporan tim.',
+            )}
           </p>
         </div>
       </section>
@@ -127,8 +133,8 @@ export default function TeamReport() {
   if (state.status === 'loading') {
     return (
       <section className="card">
-        <h2>Laporan Tim</h2>
-        <p className="muted">Menyiapkan laporan sprint…</p>
+        <h2>{title}</h2>
+        <p className="muted">{t('Preparing sprint report…', 'Menyiapkan laporan sprint…')}</p>
       </section>
     );
   }
@@ -136,7 +142,7 @@ export default function TeamReport() {
   if (state.status === 'error') {
     return (
       <section className="card">
-        <h2>Laporan Tim</h2>
+        <h2>{title}</h2>
         <ErrorBanner error={state.error} />
       </section>
     );
@@ -146,22 +152,23 @@ export default function TeamReport() {
 
   return (
     <section className="card">
-      <h2>Laporan Tim</h2>
+      <h2>{title}</h2>
       {partial && (
         <div className="state-banner banner-warning" role="alert">
-          <strong>Data tidak lengkap</strong>
+          <strong>{t('Incomplete data', 'Data tidak lengkap')}</strong>
           <p>
-            Laporan ini dihasilkan dari data parsial
+            {t('This report uses only part of the sprint data', 'Laporan ini dihasilkan dari data sprint parsial')}
             {state.data.stoppedReason
               ? ` (${state.data.stoppedReason})`
-              : ''}{' '}
-            — bukan data sprint yang lengkap.
+              : ''}.
           </p>
         </div>
       )}
       <p className="muted">
-        Ringkasan kondisi workload tim untuk sprint terpilih. Teks laporan
-        deterministik dan dapat disalin.
+        {t(
+          'Review and copy the team workload summary for the selected sprint.',
+          'Tinjau dan salin ringkasan beban kerja tim untuk sprint terpilih.',
+        )}
       </p>
       <div className="report-actions">
         <button
@@ -170,18 +177,20 @@ export default function TeamReport() {
           disabled={reportText === null || copyState === 'copying'}
         >
           {copyState === 'copying'
-            ? 'Menyalin…'
+            ? t('Copying…', 'Menyalin…')
             : copyState === 'copied'
-              ? 'Tersalin ✓'
-              : 'Copy Summary'}
+              ? t('Copied ✓', 'Tersalin ✓')
+              : t('Copy Summary', 'Salin Ringkasan')}
         </button>
         {copyState === 'copied' && (
-          <span className="muted">Laporan disalin ke clipboard.</span>
+          <span className="muted">{t('Report copied to clipboard.', 'Laporan disalin ke clipboard.')}</span>
         )}
         {copyState === 'manual' && (
           <span className="muted">
-            Clipboard tidak tersedia — blok teks di bawah dapat dipilih dan
-            disalin manual.
+            {t(
+              'Clipboard unavailable. Select the text below and copy it manually.',
+              'Clipboard tidak tersedia. Pilih teks di bawah dan salin secara manual.',
+            )}
           </span>
         )}
       </div>

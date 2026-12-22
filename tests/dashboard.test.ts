@@ -1,9 +1,25 @@
 import { describe, expect, it } from 'vitest';
-import { buildDashboardSummary } from '../src/shared/dashboard';
+import { buildDashboardSummary, simulateMoves, sprintRisk, teamBalanceScore } from '../src/shared/dashboard';
 import type {
   MemberAnalysis,
   SprintAnalysis,
 } from '../src/shared/analysis';
+
+describe('teamBalanceScore', () => {
+  it('measures evenness independently of overload', () => {
+    expect(teamBalanceScore([120, 120])).toBe(100);
+    expect(teamBalanceScore([0, 100])).toBe(50);
+    expect(teamBalanceScore([0, 300])).toBe(0);
+  });
+
+  it('requires at least two members and valid utilization for everyone', () => {
+    expect(teamBalanceScore([])).toBeNull();
+    expect(teamBalanceScore([80])).toBeNull();
+    for (const invalid of [null, NaN, Infinity, -1]) {
+      expect(teamBalanceScore([80, 80, invalid])).toBeNull();
+    }
+  });
+});
 
 // ---------- helpers ----------
 
@@ -51,6 +67,42 @@ function analysis(partial: Partial<SprintAnalysis>): SprintAnalysis {
     ...partial,
   };
 }
+
+describe('sprintRisk', () => {
+  const a = member({ accountId: 'a', workload: 10, capacity: 10, utilizationExact: 99.96 });
+  const issue = { key: 'A-1', summary: 'Receipt', status: 'Open', issueType: 'Task',
+    assigneeName: null, estimateValue: null, estimateUnit: 'story points' };
+
+  it('keeps exact threshold precision when no moves are selected', () => {
+    const data = analysis({ members: [a] });
+    expect(sprintRisk(data, simulateMoves(data, [])).level).toBe('clear');
+    expect(sprintRisk({ ...data, thresholdsUsed: { watchPercent: 70, overloadPercent: 95 } }).level).toBe('high');
+  });
+
+  it('counts unassigned demand even when nobody is overloaded', () => {
+    const risk = sprintRisk(analysis({ members: [a], unassignedIssues: [{ ...issue, estimateValue: 1 }] }));
+    expect(risk).toMatchObject({ demand: 11, exceedsCapacity: true, overloaded: [], level: 'high' });
+  });
+
+  it('flags missing estimates across both groups but not explicit zero', () => {
+    const data = analysis({ members: [{ ...a, evidence: [{ ...issue, key: 'A-2' }] }],
+      unassignedIssues: [issue, { ...issue, key: 'A-3', estimateValue: 0 }] });
+    expect(sprintRisk(data).missing.map(i => i.key)).toEqual(['A-1', 'A-2']);
+    expect(sprintRisk({ ...data, unassignedIssues: [] }).level).toBe('review');
+  });
+
+  it('does not confirm overload from a suggested capacity', () => {
+    const data = analysis({ members: [{ ...a, capacityIsSuggested: true, utilizationExact: 100 }] });
+    expect(sprintRisk(data)).toMatchObject({ level: 'review', suggested: ['a'] });
+  });
+
+  it('does not clear incomplete, empty or unknown capacity data', () => {
+    expect(sprintRisk(analysis({ complete: false, members: [a] })).level).toBe('unknown');
+    expect(sprintRisk(analysis({})).level).toBe('unknown');
+    expect(sprintRisk(analysis({ members: [a, member({ accountId: 'b' })] })))
+      .toMatchObject({ level: 'unknown', unknown: ['b'], teamCapacity: null });
+  });
+});
 
 describe('buildDashboardSummary', () => {
   it('agregasi KPI normal dari SprintAnalysis', () => {
